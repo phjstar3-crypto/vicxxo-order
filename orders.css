@@ -233,3 +233,24 @@ button.ghost { height: 40px; padding: 0 16px; border-radius: 12px; font-size: 14
   .acc-act button { flex: 1; }
   .acc-seg { min-width: 0; width: 100%; margin: 0; }
 }
+
+/* ---------- 휴대폰: 로그인 창 · 주문서 표 ---------- */
+.gate-card input, .gate-card .actions button { width: 100%; min-width: 0; box-sizing: border-box; }
+@media (max-width: 700px) {
+  .gate-dialog { margin-top: 14vh; }
+  .gate-card h2 { font-size: 20px; }
+  .gate-card .muted { font-size: 13px; line-height: 1.5; word-break: keep-all; }
+  .admin { padding: 12px; gap: 12px; }
+  .detail-panel { padding: 16px; }
+  /* 번호 · SKU · 소비자가 칸은 숨기고 상품명 · 사입가 · 수량 · 합계만 */
+  .doc-table col.c-no, .doc-table col.c-sku, .doc-table col:nth-child(4) { width: 0; }
+  .doc-table td.no, .doc-table td.r, .doc-table th:first-child, .doc-table th:nth-child(4) { font-size: 0; padding: 0; }
+  .doc-table col:nth-child(5) { width: 62px; } .doc-table col.c-q { width: 40px; } .doc-table col.c-a { width: 72px; }
+  .doc-table th, .doc-table td { padding: 9px 4px; overflow: hidden; }
+  .doc-table th:nth-child(3) { border-radius: 10px 0 0 10px; }
+  .doc-table td.nm { font-size: 13px; }
+  .doc-thumb { width: 28px; height: 28px; }
+  .doc-total strong { font-size: 24px; }
+  .doc-table tfoot td { font-size: 13px; white-space: nowrap; overflow: visible; }
+  .doc-table tfoot td:last-child { font-size: 15px; }
+}
