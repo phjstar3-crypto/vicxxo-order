@@ -85,6 +85,7 @@ h1 { font-size: 18px; font-weight: 700; margin: 0; letter-spacing: -0.02em; }
 #search:focus { box-shadow: 0 0 0 2px var(--accent); }
 
 .chips { display: flex; gap: 8px; flex-wrap: wrap; margin: 16px 0 4px; }
+.chips-scroll { display: contents; }
 .chip {
   border: 0; background: var(--surface); color: var(--sub);
   height: 36px; padding: 0 14px; border-radius: 999px; cursor: pointer;
@@ -321,8 +322,11 @@ pre {
   .topbar { padding: 12px 16px; }
   /* 좁은 화면: 카테고리는 한 줄 가로 스크롤로 (고정 영역이 화면을 너무 덮지 않게) */
   .catalog-head { margin: -16px -16px 0; padding: 12px 16px 2px; }
-  .chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 12px -16px 4px; padding: 0 16px 4px; }
-  .chips::-webkit-scrollbar { display: none; }
+  /* '전체'는 왼쪽에 고정, 나머지 카테고리만 옆으로 밀려요 */
+  .chips { flex-wrap: nowrap; margin: 12px -16px 4px 0; }
+  .chips-scroll { display: flex; gap: 8px; flex: 1; min-width: 0; overflow-x: auto; scrollbar-width: none; padding: 0 16px 4px 2px; margin-left: -2px; }
+  .chips > .chip { margin-bottom: 4px; }
+  .chips-scroll::-webkit-scrollbar { display: none; }
   .chip { flex: none; }
   .cart { position: static; max-height: none; padding: 20px; }
   .ct thead th { top: 0; }

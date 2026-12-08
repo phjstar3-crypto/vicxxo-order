@@ -47,7 +47,8 @@
   const newBadge = (cls) => `<span class="new-badge ${cls}" aria-label="신상품">NEW</span>`;
 
   // ---- 상태 ----
-  const state = { q: "", category: "전체", cart: loadCart() };
+  // cats: 고른 카테고리들 (비어 있으면 '전체'). 여러 개 고를 수 있고, 다시 누르면 빠져요
+  const state = { q: "", cats: new Set(), cart: loadCart() };
 
   function loadCart() {
     try {
@@ -82,7 +83,7 @@
   function filtered() {
     const q = state.q.trim().toLowerCase();
     return products.filter((p) =>
-      (state.category === "전체" || p.category === state.category) &&
+      (!state.cats.size || state.cats.has(p.category)) &&
       (!q || p.name.toLowerCase().includes(q) || p.sku.toLowerCase().includes(q))
     );
   }
@@ -90,9 +91,12 @@
   function renderChips() {
     const counts = {};
     for (const p of products) counts[p.category] = (counts[p.category] || 0) + 1;
-    $("#categories").innerHTML = ["전체", ...categories]
-      .map((c) => `<button type="button" class="chip" data-cat="${esc(c)}" aria-pressed="${state.category === c}">${esc(c)}<span class="n">${c === "전체" ? products.length : counts[c]}</span>${newCats.has(c) ? newBadge("chip-new") : ""}</button>`)
-      .join("");
+    const chip = (c, on) => `<button type="button" class="chip" data-cat="${esc(c)}" aria-pressed="${on}">${esc(c)}<span class="n">${c === "전체" ? products.length : counts[c]}</span>${newCats.has(c) ? newBadge("chip-new") : ""}</button>`;
+    // '전체'는 따로 두고 나머지만 옆으로 밀리게 (폰에서 '전체'가 늘 보이도록)
+    const sc = $("#categories .chips-scroll"), left = sc ? sc.scrollLeft : 0;
+    $("#categories").innerHTML = chip("전체", !state.cats.size) +
+      `<div class="chips-scroll">${categories.map((c) => chip(c, state.cats.has(c))).join("")}</div>`;
+    $("#categories .chips-scroll").scrollLeft = left;
   }
 
   function thumbHtml(p) {
@@ -276,7 +280,11 @@
     $("#search").addEventListener("input", (e) => { state.q = e.target.value; renderList(); });
     $("#categories").addEventListener("click", (e) => {
       const b = e.target.closest(".chip"); if (!b) return;
-      state.category = b.dataset.cat; renderChips(); renderList();
+      const c = b.dataset.cat;
+      if (c === "전체") state.cats.clear();
+      else if (state.cats.has(c)) state.cats.delete(c);
+      else state.cats.add(c);
+      renderChips(); renderList();
       scrollListTop();
     });
     $("#search").addEventListener("input", scrollListTop);
