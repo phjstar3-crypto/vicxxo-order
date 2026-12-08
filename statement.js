@@ -270,7 +270,8 @@
     add(14);
     add(28, [{ v: "  공급자", s: "party", span: 4 }, { v: "  공급받는자", s: "party", span: 4 }]);
     const L = [["사업자번호", s.biz, r.biz], ["상호", s.name, r.name], ["대표", s.ceo, r.ceo], ["주소", s.addr, r.addr], ["TEL", s.tel, r.tel], ["담당자", s.person, r.person]];
-    for (const [k, a, b] of L) add(24, [{ v: k, s: "label" }, { v: a || "", s: "value", span: 3 }, { v: k, s: "label" }, { v: b || "", s: "value", span: 3 }]);
+    const lines = (v) => String(v || "").split(/\r?\n/).length; // 주소처럼 줄을 바꿔 쓴 칸은 행을 높여요
+    for (const [k, a, b] of L) add(Math.max(24, 8 + 17 * Math.max(lines(a), lines(b))), [{ v: k, s: "label" }, { v: a || "", s: "value", span: 3 }, { v: k, s: "label" }, { v: b || "", s: "value", span: 3 }]);
     add(24, [{ v: "발행일자", s: "label" }, { v: dotDate(d.date), s: "value", span: 3 }, { v: "납품 지점", s: "label" }, { v: d.branch || "", s: "value", span: 3 }]);
     add(16);
     const grand = { v: m.tot.amount, s: "grandValue", span: 5 };

@@ -386,3 +386,40 @@ button.ghost { height: 40px; padding: 0 16px; border-radius: 12px; font-size: 14
 .admin > .panel, #stmtView, .stmt { min-width: 0; }
 .admin { grid-template-columns: 420px minmax(0, 1fr); }
 @media (max-width: 1000px) { .admin { grid-template-columns: minmax(0, 1fr); } }
+
+/* 거래명세서: 정보 카드 · 합계를 작게 (v2) */
+.stmt-parties { gap: 12px; margin-bottom: 12px; }
+.stmt-party { border-radius: 14px; }
+.stmt-party h4 { padding: 7px 16px; font-size: 13px; }
+.stmt-party dl { padding: 2px 16px 6px; }
+.stmt-party dl div { grid-template-columns: 64px minmax(0, 1fr); gap: 8px; padding: 4px 0; }
+.stmt-party dt { font-size: 11px; line-height: 1.5; }
+.stmt-party dd { font-size: 12px; line-height: 1.5; white-space: pre-wrap; }
+.stmt-total { grid-template-columns: auto minmax(0, 1fr); gap: 24px; padding: 12px 20px; border-radius: 14px; margin-bottom: 20px; }
+.stmt-total span { font-size: 12px; }
+.stmt-total strong { font-size: 24px; line-height: 1.2; }
+.stmt-total small { font-size: 11px; }
+.stmt-total dl { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.stmt-total dl div { border-radius: 10px; padding: 6px 10px; }
+.stmt-total dd { font-size: 13px; }
+.stmt-form textarea[data-k$="addr"] { min-height: 40px; }
+@media (max-width: 700px) {
+  .stmt-total { grid-template-columns: 1fr; gap: 10px; }
+  .stmt-total dl { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .stmt-total strong { font-size: 22px; }
+}
+@media print {
+  /* 합계 줄은 표 맨 끝에 한 번만 (페이지마다 반복하지 않게) */
+  .stmt-table tfoot { display: table-row-group; }
+  .stmt-table thead { display: table-header-group; }
+  .stmt-total { grid-template-columns: auto minmax(0, 1fr); }
+  .stmt-total dl { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  /* A4 폭에 맞게 칸을 줄여 카테고리 이름이 잘리지 않게 */
+  .stmt-table col.c-dt { width: 78px; } .stmt-table col.c-br { width: 72px; } .stmt-table col.c-nt { width: 104px; }
+  .doc-table.stmt-table col.c-n { width: 84px; } .doc-table.stmt-table col.c-q { width: 44px; }
+  .stmt-table th, .stmt-table td { padding-left: 6px; padding-right: 6px; }
+  .stmt-table td.cat { word-break: keep-all; }
+}.stmt-form label.stmt-addr { align-items: start; }
+.stmt-form label.stmt-addr textarea { height: auto; padding: 8px 12px; line-height: 1.45; resize: vertical; }
+.stmt-table td.dt small { white-space: nowrap; letter-spacing: -0.02em; }
+@media print { .stmt-table col.c-dt { width: 86px; } }
