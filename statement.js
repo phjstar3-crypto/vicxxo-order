@@ -121,7 +121,10 @@
         ${i ? "" : `<td class="dt" rowspan="${b.cats.length}">${esc(b.date)}<small>${esc(b.o.id)}</small></td><td class="br" rowspan="${b.cats.length}">${esc(b.branch || "-")}</td>`}
         <td class="cat">${esc(c.category)}</td><td class="q">${num(c.qty)}</td>
         <td class="r">${num(c.retail)}</td><td class="a">${num(c.amount)}</td>
-        ${i ? "" : `<td class="nt" rowspan="${b.cats.length}">${esc(b.note)}</td>`}</tr>`).join("")).join("");
+        ${i ? "" : `<td class="nt" rowspan="${b.cats.length}">${esc(b.note)}</td>`}</tr>`).join("") +
+      // 발주(날짜)별 소계
+      `<tr class="osub"><td colspan="3">${esc(b.date)} 소계</td><td class="q">${num(b.qty)}</td><td class="r">${num(b.retail)}</td><td class="a">${num(b.amount)}</td><td></td></tr>` +
+      `<tr class="ogap" aria-hidden="true"><td colspan="7"></td></tr>`).join("");
     return `<div class="doc stmt">
       <div class="doc-head stmt-head">
         <div><p class="doc-eyebrow">삼묘상점</p><h1>거래 명세서</h1>
@@ -259,6 +262,11 @@
     r: { size: 10, color: T.muted, align: "right", numFmt: NUM, border: T.fill },
     a: { size: 10, bold: true, color: T.ink, align: "right", numFmt: NUM, border: T.fill },
     nt: { size: 9, color: T.sub, wrap: true, border: T.fill },
+    subLabel: { bold: true, size: 10, color: T.navy, bg: T.navySoft, align: "right" },
+    subNum: { bold: true, size: 10, color: T.navy, bg: T.navySoft, align: "right", numFmt: NUM },
+    subR: { size: 10, color: T.muted, bg: T.navySoft, align: "right", numFmt: NUM },
+    subAmt: { bold: true, size: 10, color: T.navy, bg: T.navySoft, align: "right", numFmt: NUM },
+    subBlank: { bg: T.navySoft },
     totLabel: { bold: true, size: 11, color: T.white, bg: T.navy, align: "right" },
     totNum: { bold: true, size: 11, color: T.white, bg: T.navy, align: "right", numFmt: NUM },
     totAmt: { bold: true, size: 12, color: T.white, bg: T.navy, align: "right", numFmt: WON },
@@ -288,17 +296,29 @@
     add(24, [{ v: "소비자가 합계", s: "sumLabel" }, { v: m.tot.retail, s: "sumValue", span: 3 }, { v: "총 수량", s: "sumLabel" }, { v: `${num(m.tot.qty)}개`, s: "sumValue", span: 3 }]);
     add(18);
     const headerRow = add(30, ["발주일", "발주번호", "지점", "카테고리", "수량", "소비자가", `사입가${m.rateLabel}`, "비고"].map((v) => ({ v, s: "th" })));
-    const first = rows.length + 1;
-    for (const b of m.blocks) b.cats.forEach((c, i) => add(26, [
-      { v: i ? "" : b.date, s: "dt" }, { v: i ? "" : b.o.id, s: "id" }, { v: i ? "" : b.branch, s: "br" },
-      { v: c.category, s: "cat" }, { v: c.qty, s: "q" }, { v: c.retail, s: "r" }, { v: c.amount, s: "a" }, { v: i ? "" : b.note, s: "nt" },
-    ]));
-    const last = rows.length;
+    const subs = [];
+    for (const b of m.blocks) {
+      const first = rows.length + 1;
+      b.cats.forEach((c, i) => add(26, [
+        { v: i ? "" : b.date, s: "dt" }, { v: i ? "" : b.o.id, s: "id" }, { v: i ? "" : b.branch, s: "br" },
+        { v: c.category, s: "cat" }, { v: c.qty, s: "q" }, { v: c.retail, s: "r" }, { v: c.amount, s: "a" }, { v: i ? "" : b.note, s: "nt" },
+      ]));
+      const last = rows.length;
+      subs.push(add(28, [ // 발주(날짜)별 소계
+        { v: `${b.date} 소계`, s: "subLabel", span: 4 },
+        { f: `SUM(F${first}:F${last})`, v: b.qty, s: "subNum" },
+        { f: `SUM(G${first}:G${last})`, v: b.retail, s: "subR" },
+        { f: `SUM(H${first}:H${last})`, v: b.amount, s: "subAmt" },
+        { v: "", s: "subBlank" },
+      ]));
+    }
+    const sum = (col) => subs.map((n) => `${col}${n}`).join("+") || "0";
+    add(8);
     const totRow = add(36, [
       { v: "합계 (부가세 포함)", s: "totLabel", span: 4 },
-      { f: `SUM(F${first}:F${last})`, v: m.tot.qty, s: "totNum" },
-      { f: `SUM(G${first}:G${last})`, v: m.tot.retail, s: "totNum" },
-      { f: `SUM(H${first}:H${last})`, v: m.tot.amount, s: "totAmt" },
+      { f: sum("F"), v: m.tot.qty, s: "totNum" },
+      { f: sum("G"), v: m.tot.retail, s: "totNum" },
+      { f: sum("H"), v: m.tot.amount, s: "totAmt" },
       { v: "", s: "totBlank" },
     ]);
     grand.f = `H${totRow}`;

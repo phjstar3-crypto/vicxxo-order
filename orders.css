@@ -445,3 +445,17 @@ button.ghost { height: 40px; padding: 0 16px; border-radius: 12px; font-size: 14
   .stmt-table tr.sum { break-inside: avoid; break-before: avoid; }
   .stmt-note { break-inside: avoid; }
 }
+/* 거래명세서 v4: 발주(날짜)별 소계 — 합계 띠보다 연한 블루 */
+.stmt-table tr.end td { border-bottom: 0 !important; }
+.stmt-table td.dt, .stmt-table td.br, .stmt-table td.nt { border-bottom: 0 !important; }
+.stmt-table tr.osub td {
+  background: #e9f0f7; color: #1e4d76; font-weight: 700; font-size: 13px; text-align: right; white-space: nowrap;
+  padding: 9px 8px; border: 0 !important;
+}
+.stmt-table tr.osub td:first-child { border-radius: 10px 0 0 10px; padding-right: 14px; }
+.stmt-table tr.osub td:last-child { border-radius: 0 10px 10px 0; }
+.stmt-table tr.osub td.r { color: #6b8aa6; font-weight: 600; }
+.stmt-table tr.osub td.a { font-size: 14px; }
+.stmt-table tr.ogap td { height: 10px; padding: 0 !important; border: 0 !important; background: none !important; }
+.stmt-table tbody:not(.sum-body) tr.ogap:last-child { display: none; }
+@media print { .stmt-table tr.osub { break-before: avoid; break-inside: avoid; } }
