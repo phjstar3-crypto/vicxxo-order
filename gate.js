@@ -16,6 +16,7 @@
 
   // ---- 로그인 정보 (다른 스크립트도 씀: window.Session) ----
   const Session = {
+    preview: false,
     get() { try { return JSON.parse(localStorage.getItem(STORE) || "null"); } catch { return null; } },
     set(s) { try { localStorage.setItem(STORE, JSON.stringify(s)); } catch {} },
     clear() { try { localStorage.removeItem(STORE); } catch {} },
@@ -65,6 +66,20 @@
     wrap.querySelector("button").addEventListener("click", () => Session.logout());
     nav.prepend(wrap);
   }
+  // 관리자 미리보기: 관리자 키로 로그인한 기기에서는 주문 화면을 볼 수 있어요 (발주는 막혀 있어요)
+  function previewBar() {
+    const nav = document.querySelector(".top-actions");
+    if (nav) {
+      const wrap = document.createElement("span");
+      wrap.className = "acct";
+      wrap.innerHTML = `<span class="acct-name preview">관리자 미리보기</span><a class="top-link blue" href="admin.html">관리자 화면 ›</a>`;
+      nav.replaceChildren(wrap);
+    }
+    const note = document.createElement("div");
+    note.className = "preview-note";
+    note.textContent = "관리자 미리보기예요. 거래처가 보는 화면과 같지만, 발주하기는 할 수 없어요.";
+    document.querySelector(".topbar")?.after(note);
+  }
   async function enter(s) {
     if (NEEDS_DATA) {
       const data = await decrypt(s.dataKey);
@@ -73,7 +88,7 @@
     }
     document.getElementById("site-gate")?.remove();
     document.documentElement.classList.remove("locked");
-    accountChip(s.account);
+    if (Session.preview) previewBar(); else accountChip(s.account);
     loadNext();
   }
 
@@ -192,8 +207,25 @@
       message(!L ? "데이터를 불러오지 못했어요." : "이 브라우저에서는 열 수 없어요. 크롬이나 사파리로 열어 주세요.");
       return;
     }
+    // 관리자 미리보기: 관리자 화면의 "주문 화면 보기"(?preview)로 왔거나,
+    // 거래처로 로그인하지 않았는데 이 기기에 관리자 키가 있으면
+    async function tryPreview() {
+      let key = "";
+      try { key = localStorage.getItem("samyo-admin-key") || ""; } catch {}
+      if (!NEEDS_DATA || !key) return false;
+      try {
+        const r = await call("adminData", { key });
+        Session.preview = true;
+        await enter({ dataKey: r.dataKey, account: null });
+        return true;
+      } catch { Session.preview = false; return false; }
+    }
     const s = Session.get();
-    if (!s || !s.token) { showLogin(); return; }
+    if (/[?&]preview\b/.test(location.search) && await tryPreview()) return;
+    if (!s || !s.token) {
+      if (!(await tryPreview())) showLogin();
+      return;
+    }
     try { await enter(s); }
     catch { Session.clear(); showLogin(); return; }
     // 계정이 정지됐거나 상품 열쇠가 바뀌었는지 뒤에서 확인

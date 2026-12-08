@@ -350,6 +350,7 @@
     // 3) 발주하기 — 발주 기록에 저장
     $("#placeOrder").addEventListener("click", async (ev) => {
       if (!current) return;
+      if (window.Session && window.Session.preview) { toast("관리자 미리보기에서는 발주할 수 없어요"); return; }
       try {
         const saved = await busy(ev.currentTarget, "발주하는 중…", () => window.OrderAPI.submitOrder(current));
         current = saved;

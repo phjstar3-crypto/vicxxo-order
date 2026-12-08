@@ -342,3 +342,8 @@ pre {
 @media (max-width: 700px) { .acct-name { display: none; } }
 
 .top-actions button, .top-actions a { white-space: nowrap; }
+
+/* 관리자 미리보기 (gate.js) */
+.acct-name.preview { color: #1e4d76; background: #e9f0f7; padding: 6px 10px; border-radius: 999px; font-size: 13px; }
+.preview-note { background: #e9f0f7; color: #1e4d76; text-align: center; font-size: 13px; padding: 8px 16px; }
+@media (max-width: 700px) { .acct-name.preview { display: inline; } }

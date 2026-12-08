@@ -9,7 +9,7 @@
  *  - order    : 발주하기 ('발주 기록' 시트에 한 줄, 발주번호 발급)
  *  - myOrders : 내 발주만 조회
  * 관리자 (ADMIN_KEY 필요)
- *  - auth, adminOrders, status(확인 전/확인 완료/발송 완료), accounts, setAccount(승인/정지), resetPassword
+ *  - auth, adminOrders, adminData(주문 화면 미리보기), status(확인 전/확인 완료/발송 완료), accounts, setAccount(승인/정지), resetPassword
  *
  * 스크립트 속성(프로젝트 설정 → 스크립트 속성)
  *  - ADMIN_KEY : 관리자 화면 비밀번호
@@ -43,6 +43,7 @@ function doPost(e) {
 
       case 'auth':          auth_(req.key); return json_({ ok: true });
       case 'adminOrders':   auth_(req.key); return json_({ ok: true, orders: listOrders_() });
+      case 'adminData':     auth_(req.key); return json_({ ok: true, dataKey: dataKey_() });   // 관리자 미리보기용 상품 열쇠
       case 'status':        auth_(req.key); return json_({ ok: true, order: setStatus_(req.id, req.status) });
       case 'accounts':      auth_(req.key); return json_({ ok: true, accounts: accRows_().map(function (r) { return pub_(acc_(r)); }) });
       case 'setAccount':    auth_(req.key); return json_({ ok: true, account: setAccount_(req.id, req.status) });
