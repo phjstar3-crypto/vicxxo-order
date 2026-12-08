@@ -5,7 +5,7 @@ window.ORDER_CONFIG = {
 
   // 구글 Apps Script 웹 앱 주소 (…/exec). 가입 · 로그인 · 발주가 모두 여기로 가요.
   // 주소가 알려져도 괜찮아요: 승인된 거래처의 로그인이나 관리자 키 없이는 아무것도 볼 수 없어요.
-  appsScriptUrl: "",
+  appsScriptUrl: "https://script.google.com/macros/s/AKfycbyIrD1c8ZT1rbuo498AZjda90QLjE1lhvTOysOnEo-LleohRRf2sr1gesOGemnoJMIKnQ/exec",
 
   // 사입가 = 판매가 × wholesaleRate (0.5 → 판매가의 50%)
   // 화면에는 판매가와 사입가가 함께 보이고, 주문 합계는 사입가로 계산합니다.
