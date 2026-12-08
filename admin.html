@@ -6,8 +6,8 @@
   <meta name="robots" content="noindex" />
   <title>삼묘상점 관리자</title>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" />
-  <link rel="stylesheet" href="style.css?v=20261208e" />
-  <link rel="stylesheet" href="orders.css?v=20261208e" />
+  <link rel="stylesheet" href="style.css?v=20261208f" />
+  <link rel="stylesheet" href="orders.css?v=20261208f" />
 </head>
 <body class="admin-page" data-mode="admin">
   <header class="topbar no-print">
@@ -93,7 +93,26 @@
         <button type="button" data-f="shipped" aria-pressed="false">발송 완료</button>
       </div>
       <input id="q" type="search" class="search" placeholder="업체명 · 담당자 · 발주번호 검색" autocomplete="off" />
+      <div class="pick-panel">
+        <button id="pickStart" type="button" class="pick-start">
+          <span><b>거래명세서 만들기</b><small>발주를 골라 한 장으로 합산해요</small></span><span aria-hidden="true">›</span>
+        </button>
+        <div id="pickTools" class="pick-tools" hidden>
+          <p class="pick-hint">명세서에 넣을 발주를 눌러 고르세요. 검색창에 업체명을 넣으면 그 업체 발주만 골라져요.</p>
+          <div class="pick-quick" role="group" aria-label="기간으로 고르기">
+            <button type="button" data-range="thisWeek">이번 주</button>
+            <button type="button" data-range="lastWeek">지난 주</button>
+            <button type="button" data-range="thisMonth">이번 달</button>
+            <button type="button" data-range="lastMonth">지난 달</button>
+            <button type="button" data-range="none" class="clear">모두 해제</button>
+          </div>
+        </div>
+      </div>
       <div id="orderList" class="order-list"></div>
+      <div id="pickSum" class="pick-sum" hidden>
+        <p><b id="pickCount">0건</b><span id="pickInfo"></span></p>
+        <div><button id="pickCancel" type="button">취소</button><button id="pickGo" type="button" class="primary">명세서 보기</button></div>
+      </div>
     </aside>
 
     <section class="panel detail-panel">
@@ -120,6 +139,48 @@
         <div id="reqBox" class="req-box no-print" hidden></div>
         <div id="doc"></div>
       </div>
+
+      <!-- 거래명세서 (statement.js) -->
+      <div id="stmtView" hidden>
+        <div class="toolbar no-print">
+          <button id="stmtBack" type="button" class="ghost">← 발주 고르기</button>
+          <span class="pill ship">거래명세서</span>
+          <span id="stmtMeta" class="muted-sm"></span>
+          <div class="tools">
+            <button id="stmtXlsx" type="button">엑셀 저장</button>
+            <button id="stmtPrint" type="button" class="primary">인쇄 · PDF</button>
+          </div>
+        </div>
+        <details id="stmtForm" class="stmt-form no-print">
+          <summary><b>공급자 · 공급받는자 정보</b><small>고치면 바로 명세서에 들어가고, 이 컴퓨터에 저장돼요</small></summary>
+          <div class="stmt-cols">
+            <fieldset>
+              <legend>공급자 <small>모든 명세서에 같이 써요</small></legend>
+              <label>사업자번호<input data-k="s.biz" placeholder="000-00-00000" /></label>
+              <label>상호<input data-k="s.name" /></label>
+              <label>대표<input data-k="s.ceo" /></label>
+              <label>주소<input data-k="s.addr" /></label>
+              <label>TEL<input data-k="s.tel" /></label>
+              <label>담당자<input data-k="s.person" /></label>
+            </fieldset>
+            <fieldset>
+              <legend>공급받는자 <small id="stmtRecvFor"></small></legend>
+              <label>사업자번호<input data-k="r.biz" placeholder="000-00-00000" /></label>
+              <label>상호<input data-k="r.name" /></label>
+              <label>대표<input data-k="r.ceo" /></label>
+              <label>주소<input data-k="r.addr" /></label>
+              <label>TEL<input data-k="r.tel" /></label>
+              <label>담당자<input data-k="r.person" /></label>
+            </fieldset>
+          </div>
+          <div class="stmt-cols">
+            <label>발행일자<input data-k="d.date" type="date" /></label>
+            <label>납품 지점<input data-k="d.branch" placeholder="고른 발주의 배송지점이 들어가요" /></label>
+          </div>
+          <label class="stmt-wide">기타 사항<textarea data-k="d.note" rows="3"></textarea></label>
+        </details>
+        <div id="stmtDoc"></div>
+      </div>
     </section>
   </main>
 
@@ -140,10 +201,11 @@
   <div id="toast" class="toast no-print" role="status" aria-live="polite"></div>
 
   <script src="config.js"></script>
-  <script src="order-doc.js?v=20261208e"></script>
-  <script src="excel.js?v=20261208e"></script>
-  <script src="api.js?v=20261208e"></script>
-  <script src="orders.js?v=20261208e"></script>
-  <script src="admin.js?v=20261208e"></script>
+  <script src="order-doc.js?v=20261208f"></script>
+  <script src="excel.js?v=20261208f"></script>
+  <script src="api.js?v=20261208f"></script>
+  <script src="orders.js?v=20261208f"></script>
+  <script src="admin.js?v=20261208f"></script>
+  <script src="statement.js?v=20261208f"></script>
 </body>
 </html>

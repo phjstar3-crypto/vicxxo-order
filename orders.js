@@ -85,8 +85,8 @@
           <h3>${D.dateLabel(items[0].createdAt)}${D.dateKey(items[0].createdAt) === today ? ' <em>오늘</em>' : ""}
             <span>${items.length}건 · ${won(items.reduce((a, o) => a + (o.totals.amount || 0), 0))}</span></h3>
           ${items.map((o) => `
-            <button type="button" class="row${state.sel === o.id ? " on" : ""}" data-id="${esc(o.id)}">
-              <span class="dot ${rowCls(o)}" aria-hidden="true"></span>
+            <button type="button" class="row${state.pick ? (state.pick.has(o.id) ? " picked" : "") : state.sel === o.id ? " on" : ""}" data-id="${esc(o.id)}"${state.pick ? ` aria-pressed="${state.pick.has(o.id)}"` : ""}>
+              ${state.pick ? `<span class="pick-box" aria-hidden="true"></span>` : `<span class="dot ${rowCls(o)}" aria-hidden="true"></span>`}
               <span class="who"><b>${esc(ADMIN ? o.customer.company : o.id)}</b><small>${D.timeLabel(o.createdAt)}${ADMIN ? ` · ${esc(o.id)}` : ""} · ${o.totals.kinds}종 ${num(o.totals.qty)}개</small></span>
               <span class="amt"><b>${won(o.totals.amount)}</b><small class="${rowCls(o)}">${rowText(o)}</small></span>
             </button>`).join("")}
@@ -94,10 +94,19 @@
       : `<p class="list-empty">${state.orders.length ? "조건에 맞는 발주가 없어요" : "아직 보낸 발주가 없어요"}</p>`;
     renderDetail();
     renderAdmin();
+    if (window.Statement) window.Statement.onRender();
   }
 
   // ---- 상세 ----
   function renderDetail() {
+    // 거래명세서 화면 (statement.js)
+    const sv = $("#stmtView");
+    if (sv) sv.hidden = !state.stmt;
+    if (state.stmt) {
+      $("#detail").hidden = true; $("#detailEmpty").hidden = true;
+      document.body.classList.add("has-sel");
+      return;
+    }
     const o = state.orders.find((x) => x.id === state.sel);
     $("#detail").hidden = !o;
     $("#detailEmpty").hidden = !!o;
@@ -199,6 +208,8 @@
     if (!silent) location.href = "./"; // 로그아웃하면 첫 로그인 화면으로
   }
   window.AdminKey = { get: () => state.key, expired: (msg) => { logout(true); openGate(msg); } };
+  // 거래명세서(statement.js)가 목록 상태를 함께 써요
+  window.AdminOrders = { state, render, filtered, toast };
 
   // ---- 이벤트 ----
   on("#gateOk", "click", submitGate);
@@ -215,13 +226,20 @@
   on("#q", "input", (e) => { state.q = e.target.value; render(); });
   on("#orderList", "click", (e) => {
     const b = e.target.closest(".row"); if (!b) return;
+    if (state.pick) { // 거래명세서에 넣을 발주 고르기
+      const id = b.dataset.id;
+      if (state.pick.has(id)) state.pick.delete(id); else state.pick.add(id);
+      render();
+      return;
+    }
+    state.stmt = null;
     state.sel = b.dataset.id;
     history.replaceState(null, "", `#${encodeURIComponent(state.sel)}`);
     render();
     if (window.matchMedia("(max-width: 1000px)").matches) window.scrollTo({ top: 0 });
   });
   on("#back", "click", () => {
-    state.sel = null;
+    state.sel = null; state.stmt = null;
     history.replaceState(null, "", location.pathname);
     render();
   });
