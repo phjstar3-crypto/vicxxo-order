@@ -242,6 +242,34 @@
     } finally { btn.disabled = false; }
   });
 
+  // ---- 발주 삭제 (관리자) : 취소 요청 · 테스트 발주 ----
+  on("#delBtn", "click", () => {
+    const o = state.orders.find((x) => x.id === state.sel); if (!o) return;
+    $("#delSummary").textContent = `${o.customer.company} · ${o.id} · ${o.totals.kinds}종 ${num(o.totals.qty)}개 · ${won(o.totals.amount)}`;
+    $("#delShipWarn").hidden = o.status !== "shipped";
+    $("#delDialog").showModal();
+  });
+  on("#delCancel", "click", () => $("#delDialog").close());
+  on("#delOk", "click", async (e) => {
+    const o = state.orders.find((x) => x.id === state.sel); if (!o) return;
+    const btn = e.currentTarget;
+    btn.disabled = true; btn.textContent = "삭제하는 중…";
+    try {
+      await API.deleteOrder(o.id, state.key);
+      state.orders = state.orders.filter((x) => x.id !== o.id);
+      state.sel = null;
+      history.replaceState(null, "", location.pathname);
+      $("#delDialog").close();
+      render();
+      toast(`${o.id} 발주를 삭제했어요`);
+    } catch (err) {
+      $("#delDialog").close();
+      if (/관리자 키/.test(err.message)) { logout(true); openGate(err.message); }
+      else if (/알 수 없는 요청/.test(err.message)) toast("구글 시트(Apps Script)를 새 버전으로 배포해야 삭제할 수 있어요");
+      else toast(err.message);
+    } finally { btn.disabled = false; btn.textContent = "삭제하기"; }
+  });
+
   on("#reqBox", "click", (e) => {
     const b = e.target.closest("#reqOk, #reqNo"); if (b) resolveRequest(b.id === "reqOk", b);
   });

@@ -254,3 +254,8 @@ button.ghost { height: 40px; padding: 0 16px; border-radius: 12px; font-size: 14
   .doc-table tfoot td { font-size: 13px; white-space: nowrap; overflow: visible; }
   .doc-table tfoot td:last-child { font-size: 15px; }
 }
+/* 발주 삭제 (관리자) */
+.toolbar .tools button.danger-ghost { background: transparent; color: var(--danger); border: 1px solid #f0c9cc; }
+.toolbar .tools button.danger-ghost:hover { background: #fdecee; }
+.gate-card .actions button.danger { background: var(--danger); color: #fff; border-color: var(--danger); }
+.gate-card .actions button.danger:disabled { opacity: .6; }.toolbar .tools { flex-wrap: wrap; }

@@ -6,8 +6,8 @@
   <meta name="robots" content="noindex" />
   <title>삼묘상점 관리자</title>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" />
-  <link rel="stylesheet" href="style.css?v=20261208d" />
-  <link rel="stylesheet" href="orders.css?v=20261208d" />
+  <link rel="stylesheet" href="style.css?v=20261208e" />
+  <link rel="stylesheet" href="orders.css?v=20261208e" />
 </head>
 <body class="admin-page" data-mode="admin">
   <header class="topbar no-print">
@@ -53,6 +53,19 @@
     </form>
   </dialog>
 
+  <dialog id="delDialog" class="gate-dialog">
+    <form class="gate-card" method="dialog">
+      <h2>발주 삭제</h2>
+      <p class="muted" id="delSummary"></p>
+      <p class="muted">발주 내역과 거래처 화면에서 모두 사라져요. 취소 요청이나 테스트 발주를 지울 때 써 주세요. 지운 발주는 구글 시트의 숨긴 <b>'삭제된 발주'</b> 시트에 남아 있어요.</p>
+      <p class="warn" id="delShipWarn" hidden>이미 발송 완료한 발주예요. 삼묘오피스에 출고 반영했다면 재고는 그대로이니, 삼묘오피스 입출고 기록에서 따로 되돌려 주세요.</p>
+      <div class="actions">
+        <button id="delCancel" type="button">취소</button>
+        <button id="delOk" type="button" class="danger">삭제하기</button>
+      </div>
+    </form>
+  </dialog>
+
   <dialog id="pwDialog" class="gate-dialog">
     <form class="gate-card" method="dialog">
       <h2>임시 비밀번호</h2>
@@ -94,6 +107,7 @@
           <span id="statusPill" class="pill"></span>
           <span id="confirmedAt" class="muted-sm"></span>
           <div class="tools">
+            <button id="delBtn" type="button" class="danger-ghost">발주 삭제</button>
             <button id="toggleStatus" type="button"></button>
             <button id="saveXlsx" type="button">엑셀 저장</button>
             <button id="print" type="button" class="primary">주문서 출력</button>
@@ -126,10 +140,10 @@
   <div id="toast" class="toast no-print" role="status" aria-live="polite"></div>
 
   <script src="config.js"></script>
-  <script src="order-doc.js?v=20261208d"></script>
-  <script src="excel.js?v=20261208d"></script>
-  <script src="api.js?v=20261208d"></script>
-  <script src="orders.js?v=20261208d"></script>
-  <script src="admin.js?v=20261208d"></script>
+  <script src="order-doc.js?v=20261208e"></script>
+  <script src="excel.js?v=20261208e"></script>
+  <script src="api.js?v=20261208e"></script>
+  <script src="orders.js?v=20261208e"></script>
+  <script src="admin.js?v=20261208e"></script>
 </body>
 </html>

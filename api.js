@@ -57,6 +57,8 @@
     async setStatus(id, status, key) { return (await call("status", { id, status, key })).order; },
     /** 수정 요청 반영(accept=true) / 거절 */
     async resolveRequest(id, accept, key) { return (await call("resolveRequest", { id, accept, key })).order; },
+    /** 발주 삭제 (구글 시트의 숨긴 '삭제된 발주' 시트로 옮겨져요) */
+    async deleteOrder(id, key) { await call("deleteOrder", { id, key }); return true; },
     async accounts(key) { return (await call("accounts", { key })).accounts; },
     /** status = "pending" | "approved" | "stopped" */
     async setAccount(id, status, key) { return (await call("setAccount", { id, status, key })).account; },
