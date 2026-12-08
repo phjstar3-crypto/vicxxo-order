@@ -13,6 +13,9 @@
   try { state.key = localStorage.getItem(KEY_STORE) || ""; } catch {}
   // 데모 모드에서는 키 없이 모두 가능
   const isAdmin = () => !API.remote || !!state.key;
+  const STATUS_TEXT = { new: "접수됨 · 확인 전", confirmed: "확인 완료", shipped: "발송 완료" };
+  const ROW_TEXT = { new: "확인 전", confirmed: "확인 완료", shipped: "발송 완료" };
+  const rowCls = (o) => ({ confirmed: "ok", shipped: "ship" })[o.status] || "new";
 
   function toast(msg) {
     const t = $("#toast");
@@ -64,9 +67,9 @@
             <span>${items.length}건 · ${won(items.reduce((a, o) => a + (o.totals.amount || 0), 0))}</span></h3>
           ${items.map((o) => `
             <button type="button" class="row${state.sel === o.id ? " on" : ""}" data-id="${esc(o.id)}">
-              <span class="dot ${o.status === "confirmed" ? "ok" : "new"}" aria-hidden="true"></span>
+              <span class="dot ${rowCls(o)}" aria-hidden="true"></span>
               <span class="who"><b>${esc(o.customer.company)}</b><small>${D.timeLabel(o.createdAt)} · ${esc(o.id)} · ${o.totals.kinds}종 ${num(o.totals.qty)}개</small></span>
-              <span class="amt"><b>${won(o.totals.amount)}</b><small class="${o.status === "confirmed" ? "ok" : "new"}">${o.status === "confirmed" ? "확인 완료" : "확인 전"}</small></span>
+              <span class="amt"><b>${won(o.totals.amount)}</b><small class="${rowCls(o)}">${ROW_TEXT[o.status] || ROW_TEXT.new}</small></span>
             </button>`).join("")}
         </section>`).join("")
       : `<p class="list-empty">${state.orders.length ? "조건에 맞는 발주가 없어요" : "아직 보낸 발주가 없어요"}</p>`;
@@ -81,15 +84,21 @@
     $("#detailEmpty").hidden = !!o;
     document.body.classList.toggle("has-sel", !!o);
     if (!o) return;
-    const ok = o.status === "confirmed";
+    const st = o.status || "new";
+    const ok = st === "confirmed", shipped = st === "shipped";
     const pill = $("#statusPill");
-    pill.textContent = ok ? "확인 완료" : "접수됨 · 확인 전";
-    pill.className = `pill ${ok ? "ok" : "new"}`;
-    $("#confirmedAt").textContent = ok && o.confirmedAt ? `${D.whenLabel(o.confirmedAt)} 삼묘상점 확인` : "";
+    pill.textContent = STATUS_TEXT[st];
+    pill.className = `pill ${st === "new" ? "new" : st === "shipped" ? "ship" : "ok"}`;
+    $("#confirmedAt").textContent = st !== "new" && o.confirmedAt
+      ? `${D.whenLabel(o.confirmedAt)} 삼묘상점 ${shipped ? "발송" : "확인"}` : "";
     const t = $("#toggleStatus");
-    t.hidden = !isAdmin();
+    t.hidden = !isAdmin() || shipped;
     t.textContent = ok ? "확인 취소" : "확인 완료로 표시";
     t.className = ok ? "" : "confirm";
+    // 발송 완료 · 출고 반영 (관리자만)
+    $("#shipRow").hidden = !isAdmin();
+    $("#shipBtn").hidden = shipped;
+    $("#shipDone").hidden = !shipped;
     $("#doc").innerHTML = D.html(o);
   }
 
@@ -170,6 +179,55 @@
       else toast(err.message);
     } finally { btn.disabled = false; }
   });
+  // ---- 발송 완료 · 출고 반영 ----
+  // 삼묘오피스 주소 뒤에 #ship-발주번호-SKU-수량-SKU-수량… 을 붙여 엽니다.
+  // (삼묘오피스는 '#이름' 형태만 받을 수 있어서 영문·숫자·하이픈으로만 만들어요. 'SKU-' 머리말은 뺍니다.)
+  function shipLines(o) {
+    const sum = new Map();
+    for (const g of o.groups || []) for (const l of g.lines || []) {
+      const code = String(l.sku || "").replace(/^SKU-/i, "").toUpperCase();
+      if (/^[A-Z0-9]{8}$/.test(code) && l.qty > 0) sum.set(code, (sum.get(code) || 0) + Number(l.qty));
+    }
+    return [...sum];
+  }
+  function shipUrl(o) {
+    const base = String(window.ORDER_CONFIG.officeUrl || "").split("#")[0];
+    if (!base) return "";
+    return `${base}#ship-${String(o.id).replace(/[^0-9A-Za-z-]/g, "")}-${shipLines(o).map(([s, q]) => `${s}-${q}`).join("-")}`;
+  }
+  function openOffice(o) {
+    const url = shipUrl(o);
+    if (!url) { toast("config.js 에 삼묘오피스 주소(officeUrl)를 넣어 주세요"); return null; }
+    return window.open(url, "_blank", "noopener");
+  }
+  $("#shipBtn").addEventListener("click", () => {
+    const o = state.orders.find((x) => x.id === state.sel); if (!o) return;
+    const lines = shipLines(o);
+    $("#shipSummary").textContent = `${o.customer.company} · ${o.id} · ${lines.length}종 ${num(lines.reduce((a, [, q]) => a + q, 0))}개`;
+    $("#shipDialog").showModal();
+  });
+  $("#shipCancel").addEventListener("click", () => $("#shipDialog").close());
+  $("#shipOk").addEventListener("click", async (e) => {
+    const o = state.orders.find((x) => x.id === state.sel); if (!o) return;
+    const btn = e.currentTarget;
+    openOffice(o); // 팝업 차단을 피하려고 클릭하는 순간 먼저 엽니다
+    btn.disabled = true;
+    try {
+      const saved = await API.setStatus(o.id, "shipped", state.key);
+      Object.assign(o, { status: saved.status, confirmedAt: saved.confirmedAt });
+      $("#shipDialog").close();
+      render();
+      toast("발송 완료로 표시했어요. 삼묘오피스에서 출고 반영을 눌러 주세요");
+    } catch (err) {
+      $("#shipDialog").close();
+      if (/관리자 키/.test(err.message)) { logout(); openGate(err.message); }
+      else toast(err.message);
+    } finally { btn.disabled = false; }
+  });
+  $("#shipAgain").addEventListener("click", () => {
+    const o = state.orders.find((x) => x.id === state.sel); if (o) openOffice(o);
+  });
+
   $("#saveXlsx").addEventListener("click", async (e) => {
     const o = state.orders.find((x) => x.id === state.sel); if (!o) return;
     const btn = e.currentTarget;

@@ -163,3 +163,13 @@ button.ghost { height: 40px; padding: 0 16px; border-radius: 12px; font-size: 14
   .doc-table tr { break-inside: avoid; }
   .doc-top { grid-template-columns: minmax(0, 1fr) 240px; }
 }
+
+/* 발송 완료 · 출고 반영 */
+.ship-row { display: flex; justify-content: flex-end; margin: -6px 0 18px; }
+.ship-row button.ship { height: 44px; padding: 0 18px; border-radius: 12px; font-size: 14px; font-weight: 700; background: var(--navy, #1e4d76); color: #fff; border: 0; cursor: pointer; }
+.ship-row button.ship:hover { filter: brightness(1.08); }
+.ship-done { margin: 0; font-size: 13px; color: #1e4d76; background: #e9f0f7; padding: 10px 14px; border-radius: 12px; }
+.ship-done .link { background: none; border: 0; padding: 0 0 0 6px; height: auto; color: inherit; font: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; }
+.pill.ship { background: #e9f0f7; color: #1e4d76; }
+.dot.ship { background: #1e4d76; }
+.row small.ship, .amt small.ship { color: #1e4d76; }

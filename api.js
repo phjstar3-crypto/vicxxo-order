@@ -69,14 +69,14 @@
       return true;
     },
 
-    /** 확인 상태 바꾸기 (관리자): status = "new" | "confirmed" */
+    /** 상태 바꾸기 (관리자): status = "new" | "confirmed" | "shipped" */
     async setStatus(id, status, key) {
       if (ENDPOINT) return (await call("status", { id, status, key })).order;
       const list = demo.load();
       const o = list.find((x) => x.id === id);
       if (!o) throw new Error("발주를 찾지 못했어요");
       o.status = status;
-      o.confirmedAt = status === "confirmed" ? new Date().toISOString() : "";
+      o.confirmedAt = status === "new" ? "" : new Date().toISOString();
       demo.save(list);
       return o;
     },

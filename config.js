@@ -20,4 +20,7 @@ window.ORDER_CONFIG = {
 
   // 신상품(data/new.js)에 NEW 표시를 붙이는 기간 (일)
   newDays: 30,
+
+  // 발주 내역의 '발송 완료 · 출고 반영하기'가 여는 삼묘오피스 주소 (삼묘상점 팀만 열 수 있어요)
+  officeUrl: "https://claude.ai/artifact/BRDdxb49QaUnXH9mtDTTqp",
 };

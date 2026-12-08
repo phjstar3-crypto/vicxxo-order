@@ -42,6 +42,18 @@
     </form>
   </dialog>
 
+  <dialog id="shipDialog" class="gate-dialog">
+    <form class="gate-card" method="dialog">
+      <h2>발송 완료 · 출고 반영</h2>
+      <p class="muted" id="shipSummary"></p>
+      <p class="muted">확인을 누르면 이 발주를 <b>발송 완료</b>로 표시하고, 새 탭에서 삼묘오피스를 열어요. 삼묘오피스에서 수량을 확인하고 <b>출고 반영</b>을 누르면 재고에서 빠져요. 같은 발주는 두 번 빠지지 않아요.</p>
+      <div class="actions">
+        <button id="shipCancel" type="button">취소</button>
+        <button id="shipOk" type="button" class="primary">발송 완료 · 삼묘오피스 열기</button>
+      </div>
+    </form>
+  </dialog>
+
   <main id="admin" class="admin">
     <aside class="panel list-panel no-print">
       <div class="stats">
@@ -53,6 +65,7 @@
         <button type="button" data-f="all" aria-pressed="true">전체</button>
         <button type="button" data-f="new" aria-pressed="false">확인 전</button>
         <button type="button" data-f="confirmed" aria-pressed="false">확인 완료</button>
+        <button type="button" data-f="shipped" aria-pressed="false">발송 완료</button>
       </div>
       <input id="q" type="search" class="search" placeholder="업체명 · 담당자 · 발주번호 검색" autocomplete="off" />
       <div id="orderList" class="order-list"></div>
@@ -73,6 +86,10 @@
             <button id="saveXlsx" type="button">엑셀 저장</button>
             <button id="print" type="button" class="primary">주문서 출력</button>
           </div>
+        </div>
+        <div id="shipRow" class="ship-row no-print" hidden>
+          <button id="shipBtn" type="button" class="ship">발송 완료 · 출고 반영하기</button>
+          <p id="shipDone" class="ship-done" hidden>삼묘오피스 재고에 출고로 반영한 발주예요. <button id="shipAgain" type="button" class="link">삼묘오피스 다시 열기</button></p>
         </div>
         <div id="doc"></div>
       </div>

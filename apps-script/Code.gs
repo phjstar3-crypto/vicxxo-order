@@ -6,7 +6,7 @@
  *  - export : '구글 시트 내보내기' → 토스 스타일 주문서 시트를 새로 만들고, 링크가 있는 사람은 볼 수 있게 공유
  *  - list   : 발주 내역 화면에 발주 기록 전체 전달 (빅쏘갤러리 전용이라 키 없이 볼 수 있음)
  *  - auth   : 관리자 키 확인
- *  - status : 확인 완료 / 확인 전 표시 (관리자 키 필요)
+ *  - status : 확인 전 / 확인 완료 / 발송 완료 표시 (관리자 키 필요)
  *
  * 설치 방법은 README.md 의 "구글 시트 연결" 을 참고하세요.
  * 스크립트 속성(프로젝트 설정 → 스크립트 속성)에 ADMIN_KEY 를 꼭 넣어 주세요.
@@ -14,9 +14,9 @@
 
 const ORDER_SHEET = '발주 기록';
 const EXPORT_FOLDER = '사입 주문서 (거래처 내보내기)';
-const HEADERS = ['발주번호', '발주일시', '상태', '업체명', '담당자', '연락처', '품목 수', '총 수량', '사입가 합계', '확인일시', '주문 데이터 (수정하지 마세요)'];
+const HEADERS = ['발주번호', '발주일시', '상태', '업체명', '담당자', '연락처', '품목 수', '총 수량', '사입가 합계', '처리일시', '주문 데이터 (수정하지 마세요)'];
 const COL = { id: 1, at: 2, status: 3, company: 4, person: 5, phone: 6, kinds: 7, qty: 8, amount: 9, confirmedAt: 10, json: 11 };
-const STATUS_LABEL = { new: '확인 전', confirmed: '확인 완료' };
+const STATUS_LABEL = { new: '확인 전', confirmed: '확인 완료', shipped: '발송 완료' };
 const TZ = 'Asia/Seoul';
 
 // ---------- 입구 ----------
@@ -129,7 +129,7 @@ function toOrder_(r) {
   try { o = JSON.parse(r.values[COL.json - 1]); } catch (e) { return null; }
   // 시트에서 '상태'를 직접 고쳐도 반영되게 시트 값을 우선합니다
   const label = String(r.values[COL.status - 1]);
-  o.status = label === STATUS_LABEL.confirmed ? 'confirmed' : 'new';
+  o.status = label === STATUS_LABEL.shipped ? 'shipped' : label === STATUS_LABEL.confirmed ? 'confirmed' : 'new';
   const c = r.values[COL.confirmedAt - 1];
   o.confirmedAt = c instanceof Date ? c.toISOString() : '';
   return o;
@@ -145,10 +145,11 @@ function setStatus_(id, status) {
   const r = rows_().filter(function (x) { return String(x.values[COL.id - 1]) === String(id); })[0];
   if (!r) throw new Error('발주를 찾지 못했어요');
   sh.getRange(r.row, COL.status).setValue(STATUS_LABEL[status]);
-  sh.getRange(r.row, COL.confirmedAt).setValue(status === 'confirmed' ? new Date() : '');
+  const at = status === 'new' ? '' : new Date();   // 확인·발송한 시각
+  sh.getRange(r.row, COL.confirmedAt).setValue(at);
   SpreadsheetApp.flush();
   r.values[COL.status - 1] = STATUS_LABEL[status];
-  r.values[COL.confirmedAt - 1] = status === 'confirmed' ? new Date() : '';
+  r.values[COL.confirmedAt - 1] = at;
   return toOrder_(r);
 }
 
