@@ -27,6 +27,18 @@
       isNew: isNewSku(sku),
     }))
     .filter((p) => !(CFG.hiddenCategories || []).includes(p.category));
+  // 카테고리 안 정렬: NEW 상품이 맨 위(최근에 올라온 순), 나머지는 이름순.
+  // NEW 기간(newDays)이 지나면 자동으로 이름순 자리로 내려가요.
+  {
+    const catOrder = new Map();
+    for (const p of products) if (!catOrder.has(p.category)) catOrder.set(p.category, catOrder.size);
+    const newDate = (p) => (p.isNew ? String((window.NEW_PRODUCTS || {})[p.sku] || "") : "");
+    products.sort((a, b) =>
+      catOrder.get(a.category) - catOrder.get(b.category) ||
+      (b.isNew - a.isNew) ||
+      newDate(b).localeCompare(newDate(a)) ||
+      a.name.localeCompare(b.name, "ko", { numeric: true }));
+  }
   const bySku = new Map(products.map((p) => [p.sku, p]));
   const categories = [...new Set(products.map((p) => p.category))];
   const newCats = new Set(products.filter((p) => p.isNew).map((p) => p.category));
