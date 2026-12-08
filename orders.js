@@ -152,7 +152,7 @@
     try { localStorage.removeItem(KEY_STORE); } catch {}
     state.orders = []; render();
     document.dispatchEvent(new CustomEvent("admin-key", { detail: "" }));
-    if (!silent) { toast("관리자에서 로그아웃했어요"); openGate(); }
+    if (!silent) location.href = "./"; // 로그아웃하면 첫 로그인 화면으로
   }
   window.AdminKey = { get: () => state.key, expired: (msg) => { logout(true); openGate(msg); } };
 
