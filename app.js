@@ -331,26 +331,12 @@
       catch { toast("복사에 실패했어요. 직접 선택해 복사해 주세요"); }
     });
 
-    // 2) 구글 시트 내보내기 — 거래처가 볼 수 있는 시트 링크를 새 탭으로 엽니다
+    // 2) 엑셀 내보내기 — 주문서와 같은 디자인의 .xlsx 파일로 저장 (구글 시트에서도 열 수 있어요)
     $("#exportSheet").addEventListener("click", (ev) => {
       if (!current) return;
-      const spec = window.OrderDoc.sheetSpec(current);
-      if (!window.OrderAPI.remote) {
-        // 데모 모드: 같은 디자인의 엑셀 파일로 저장 (구글 시트에서 그대로 열 수 있어요)
-        busy(ev.currentTarget, "만드는 중…", () => window.saveOrderXlsx(current))
-          .then(() => toast("구글 시트 연결 전이라 엑셀 파일로 저장했어요"))
-          .catch(() => toast("파일을 만들지 못했어요. 잠시 후 다시 시도해 주세요"));
-        return;
-      }
-      // 팝업 차단을 피하려고 클릭하는 순간 새 탭을 먼저 엽니다
-      const win = window.open("", "_blank");
-      if (win) win.document.write('<p style="font:15px/1.6 -apple-system,sans-serif;padding:32px;color:#4e5968">구글 시트를 만들고 있어요…</p>');
-      busy(ev.currentTarget, "시트 만드는 중…", () => window.OrderAPI.exportSheet(spec))
-        .then((url) => {
-          if (win && !win.closed) win.location.href = url; else window.open(url, "_blank");
-          toast("구글 시트를 열었어요");
-        })
-        .catch((err) => { if (win) win.close(); toast(err.message); });
+      busy(ev.currentTarget, "만드는 중…", () => window.saveOrderXlsx(current))
+        .then(() => toast("엑셀 파일로 저장했어요"))
+        .catch(() => toast("파일을 만들지 못했어요. 잠시 후 다시 시도해 주세요"));
     });
 
     // 3) 발주하기 — 발주 기록에 저장
