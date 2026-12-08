@@ -274,16 +274,40 @@
       .map((s) => String(s || "").trim()).filter(Boolean).join(" · ").slice(0, 60);
   }
   const hex = (s) => [...new TextEncoder().encode(s)].map((b) => b.toString(16).padStart(2, "0")).join("");
-  function shipUrl(o) {
-    const base = String(window.ORDER_CONFIG.officeUrl || "").split("#")[0];
-    if (!base) return "";
+  function shipCode(o) {
     const label = shipLabel(o);
-    return `${base}#ship-${String(o.id).replace(/[^0-9A-Za-z-]/g, "")}-${shipLines(o).map(([s, q]) => `${s}-${q}`).join("-")}${label ? `-m${hex(label)}` : ""}`;
+    return `ship-${String(o.id).replace(/[^0-9A-Za-z-]/g, "")}-${shipLines(o).map(([s, q]) => `${s}-${q}`).join("-")}${label ? `-m${hex(label)}` : ""}`;
   }
+  // claude.ai 는 약 128자보다 긴 #주소를 삼묘오피스에 넘겨주지 않아요.
+  // 길면 출고 정보를 클립보드에 복사하고 짧은 주소(#ship-발주번호-p)로 열어, 삼묘오피스에서 붙여 넣게 해요.
+  const HASH_MAX = 120;
   function openOffice(o) {
-    const url = shipUrl(o);
-    if (!url) { toast("config.js 에 삼묘오피스 주소(officeUrl)를 넣어 주세요"); return null; }
-    return window.open(url, "_blank", "noopener");
+    const base = String(window.ORDER_CONFIG.officeUrl || "").split("#")[0];
+    if (!base) { toast("config.js 에 삼묘오피스 주소(officeUrl)를 넣어 주세요"); return null; }
+    const code = shipCode(o);
+    if (code.length <= HASH_MAX) return window.open(`${base}#${code}`, "_blank", "noopener");
+    // 새 탭을 열기 전에 복사해야 해요 (창이 바뀌면 복사가 막혀요)
+    let copied;
+    try { copied = navigator.clipboard.writeText(code); } catch (e) { copied = Promise.reject(e); }
+    copied.then(
+      () => toast("출고 정보를 복사했어요. 삼묘오피스 창에서 Ctrl+V 로 붙여 넣어 주세요", 6000),
+      () => showShipCode(code)
+    );
+    return window.open(`${base}#ship-${String(o.id).replace(/[^0-9A-Za-z-]/g, "")}-p`, "_blank", "noopener");
+  }
+  // 자동 복사가 막혔을 때: 출고 정보를 보여 주고 직접 복사하게 해요
+  function showShipCode(code) {
+    let d = document.getElementById("shipCodeDlg");
+    if (!d) {
+      d = document.createElement("dialog"); d.id = "shipCodeDlg"; d.className = "gate-dialog";
+      d.innerHTML = `<form class="gate-card" method="dialog"><h2>출고 정보 복사</h2>
+        <p class="muted">자동 복사가 안 됐어요. 아래 글자를 모두 복사(Ctrl+C)해서 삼묘오피스 창에 붙여 넣어 주세요.</p>
+        <textarea readonly rows="4" style="width:100%;font:13px/1.4 monospace"></textarea>
+        <div class="actions"><button type="submit" class="primary">닫기</button></div></form>`;
+      document.body.appendChild(d);
+    }
+    const ta = d.querySelector("textarea"); ta.value = code;
+    d.showModal(); ta.focus(); ta.select();
   }
   on("#shipBtn", "click", () => {
     const o = state.orders.find((x) => x.id === state.sel); if (!o) return;
