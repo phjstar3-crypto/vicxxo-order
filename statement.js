@@ -143,9 +143,10 @@
       </div>
       <div class="stmt-scroll"><table class="doc-table stmt-table">
         <colgroup><col class="c-dt" /><col class="c-br" /><col /><col class="c-q" /><col class="c-n" /><col class="c-n" /><col class="c-nt" /></colgroup>
-        <thead><tr><th>발주일</th><th>지점</th><th>카테고리</th><th>수량</th><th>소비자가</th><th>사입가${esc(m.rateLabel)}</th><th>비고</th></tr></thead>
+        <thead><tr class="pg-gap" aria-hidden="true"><td colspan="7"></td></tr><tr><th>발주일</th><th>지점</th><th>카테고리</th><th>수량</th><th>소비자가</th><th>사입가${esc(m.rateLabel)}</th><th>비고</th></tr></thead>
         <tbody>${body}</tbody>
-        <tfoot><tr><td colspan="3">합계 (부가세 포함)</td><td class="q">${num(m.tot.qty)}</td><td class="r">${num(m.tot.retail)}</td><td class="a">${won(m.tot.amount)}</td><td></td></tr></tfoot>
+        <tbody class="sum-body"><tr class="sum-gap" aria-hidden="true"><td colspan="7"></td></tr><tr class="sum"><td colspan="3">합계 (부가세 포함)</td><td class="q">${num(m.tot.qty)}</td><td class="r">${num(m.tot.retail)}</td><td class="a">${won(m.tot.amount)}</td><td></td></tr></tbody>
+        <tfoot class="pg-foot" aria-hidden="true"><tr class="pg-gap"><td colspan="7"></td></tr></tfoot>
       </table></div>
       ${d.note ? `<section class="stmt-note"><h4>기타 사항</h4><p>${esc(d.note)}</p></section>` : ""}
     </div>`;
@@ -211,7 +212,13 @@
     const old = document.title;
     document.title = fileBase(); // PDF로 저장할 때 파일 이름
     document.body.classList.add("print-stmt");
+    // 페이지 여백을 0으로 하면 브라우저가 위아래에 붙이는 제목 · 주소 · 날짜 · 쪽 번호가 빠져요.
+    // 대신 여백은 명세서 안쪽 여백과 표 머리의 빈 줄로 만들어요 (orders.css 의 print-stmt).
+    const pg = document.createElement("style");
+    pg.textContent = "@page { size: A4; margin: 0; }";
+    document.head.appendChild(pg);
     window.print();
+    pg.remove();
     document.body.classList.remove("print-stmt");
     document.title = old;
   });

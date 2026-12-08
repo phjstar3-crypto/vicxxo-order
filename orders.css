@@ -423,3 +423,25 @@ button.ghost { height: 40px; padding: 0 16px; border-radius: 12px; font-size: 14
 .stmt-form label.stmt-addr textarea { height: auto; padding: 8px 12px; line-height: 1.45; resize: vertical; }
 .stmt-table td.dt small { white-space: nowrap; letter-spacing: -0.02em; }
 @media print { .stmt-table col.c-dt { width: 86px; } }
+
+/* 거래명세서 v3: 합계 띠를 표 줄과 떼어 놓기 · PDF 여백 */
+.stmt-table tr.sum-gap td { height: 14px; padding: 0 !important; border: 0 !important; background: none !important; }
+.stmt-table tr.sum td {
+  background: #1e4d76; color: #fff; border: 0 !important; box-shadow: none; background-clip: border-box;
+  padding: 14px 8px; font-size: 15px; font-weight: 800; white-space: nowrap; text-align: right;
+}
+.stmt-table tr.sum td:first-child { border-radius: 12px 0 0 12px; padding-right: 14px; }
+.stmt-table tr.sum td:last-child { border-radius: 0 12px 12px 0; }
+.stmt-table tr.sum td.r { color: rgba(255,255,255,.78); font-weight: 700; }
+.stmt-table tr.sum td.a { font-size: 17px; }
+.stmt-table tr.pg-gap, .stmt-table tfoot.pg-foot { display: none; }
+@media print {
+  /* 브라우저 머리글 · 바닥글을 없애려고 페이지 여백을 0으로 하니(statement.js), 여백을 여기서 만들어요 */
+  body.print-stmt .stmt { padding: 12mm 13mm 0; }
+  body.print-stmt .stmt-table thead tr.pg-gap { display: table-row; }
+  body.print-stmt .stmt-table tfoot.pg-foot { display: table-footer-group; }
+  body.print-stmt .stmt-table tr.pg-gap td { height: 10mm; padding: 0 !important; border: 0 !important; background: none !important; }
+  body.print-stmt .stmt-total { margin-bottom: 0; } /* 표 머리의 빈 줄(10mm)이 간격이 돼요 */
+  .stmt-table tr.sum { break-inside: avoid; break-before: avoid; }
+  .stmt-note { break-inside: avoid; }
+}
