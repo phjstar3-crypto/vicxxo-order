@@ -1,41 +1,46 @@
-# Encrypts product/price data and the Apps Script URL into data/locked.js with a password.
-# Source files stay in private/ (never uploaded): private/products.js, private/settings.json
-# Usage:  powershell -ExecutionPolicy Bypass -File tools\lock.ps1        (asks for the password)
-#         powershell -ExecutionPolicy Bypass -File tools\lock.ps1 -Password "..."
-param([string]$Password)
+# Encrypts product/price data into data/locked.js with a random data key.
+# Only approved, logged-in partners get the key (from Apps Script, script property DATA_KEY).
+# The key is kept in private/settings.json (never uploaded) and reused on every run,
+# so after updating products you just run this again - no Apps Script change needed.
+# Usage:  powershell -ExecutionPolicy Bypass -File tools\lock.ps1             (lock products)
+#         powershell -ExecutionPolicy Bypass -File tools\lock.ps1 -CopyKey    (also copy DATA_KEY to the clipboard)
+#         powershell -ExecutionPolicy Bypass -File tools\lock.ps1 -NewKey     (make a new key; update DATA_KEY afterwards)
+param([switch]$CopyKey, [switch]$NewKey)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
-if (-not $Password) {
-  $s1 = Read-Host -AsSecureString 'New password for the order site'
-  $s2 = Read-Host -AsSecureString 'Type it again'
-  $p1 = [Runtime.InteropServices.Marshal]::PtrToStringAuto([Runtime.InteropServices.Marshal]::SecureStringToBSTR($s1))
-  $p2 = [Runtime.InteropServices.Marshal]::PtrToStringAuto([Runtime.InteropServices.Marshal]::SecureStringToBSTR($s2))
-  if ($p1 -ne $p2) { throw 'The two passwords do not match.' }
-  $Password = $p1
-}
-if ($Password.Length -lt 6) { throw 'Use at least 6 characters.' }
-
 $utf8 = New-Object Text.UTF8Encoding $false
+
 $src = [IO.File]::ReadAllText((Join-Path $root 'private\products.js'), $utf8)
 $updated = [regex]::Match($src, 'PRODUCTS_UPDATED_AT\s*=\s*"([^"]*)"').Groups[1].Value
 $m = [regex]::Match($src, 'PRODUCTS_RAW\s*=\s*(\[[\s\S]*\])\s*;')
 if (-not $m.Success) { throw 'PRODUCTS_RAW not found in private/products.js' }
-$url = ''
-$settingsPath = Join-Path $root 'private\settings.json'
-if (Test-Path $settingsPath) { $url = ([IO.File]::ReadAllText($settingsPath, $utf8) | ConvertFrom-Json).appsScriptUrl }
-$payload = '{"updatedAt":' + (ConvertTo-Json $updated) + ',"appsScriptUrl":' + (ConvertTo-Json ([string]$url)) + ',"products":' + $m.Groups[1].Value + '}'
 
-$iter = 200000
-$rng = [Security.Cryptography.RandomNumberGenerator]::Create()
-$salt = New-Object byte[] 16; $rng.GetBytes($salt)
-$iv = New-Object byte[] 16; $rng.GetBytes($iv)
-$kdf = New-Object Security.Cryptography.Rfc2898DeriveBytes($Password, $salt, $iter, [Security.Cryptography.HashAlgorithmName]::SHA256)
+$settingsPath = Join-Path $root 'private\settings.json'
+$keyB64 = ''
+if ((Test-Path $settingsPath) -and -not $NewKey) {
+  $s = [IO.File]::ReadAllText($settingsPath, $utf8) | ConvertFrom-Json
+  if ($s.PSObject.Properties.Name -contains 'dataKey') { $keyB64 = [string]$s.dataKey }
+}
+$created = $false
+if (-not $keyB64) {
+  $k = New-Object byte[] 32
+  [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($k)
+  $keyB64 = [Convert]::ToBase64String($k)
+  [IO.File]::WriteAllText($settingsPath, ('{ "dataKey": "' + $keyB64 + '" }'), $utf8)
+  $created = $true
+}
+
+$payload = '{"updatedAt":' + (ConvertTo-Json $updated) + ',"products":' + $m.Groups[1].Value + '}'
+$iv = New-Object byte[] 16
+[Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($iv)
 $aes = [Security.Cryptography.Aes]::Create()
-$aes.Mode = 'CBC'; $aes.Padding = 'PKCS7'; $aes.Key = $kdf.GetBytes(32); $aes.IV = $iv
+$aes.Mode = 'CBC'; $aes.Padding = 'PKCS7'; $aes.Key = [Convert]::FromBase64String($keyB64); $aes.IV = $iv
 $plain = $utf8.GetBytes($payload)
 $ct = $aes.CreateEncryptor().TransformFinalBlock($plain, 0, $plain.Length)
 
-$out = "// Encrypted by tools/lock.ps1 - product data and settings (needs the site password)`n" +
-  "window.LOCKED_DATA = {`"v`":1,`"iter`":$iter,`"salt`":`"$([Convert]::ToBase64String($salt))`",`"iv`":`"$([Convert]::ToBase64String($iv))`",`"ct`":`"$([Convert]::ToBase64String($ct))`"};`n"
+$out = "// Encrypted by tools/lock.ps1 - product data (opens only for approved, logged-in partners)`n" +
+  "window.LOCKED_DATA = {`"v`":2,`"iv`":`"$([Convert]::ToBase64String($iv))`",`"ct`":`"$([Convert]::ToBase64String($ct))`"};`n"
 [IO.File]::WriteAllText((Join-Path $root 'data\locked.js'), $out, $utf8)
-"Locked: $((ConvertFrom-Json $m.Groups[1].Value).Count) products, appsScriptUrl " + $(if ($url) { 'set' } else { 'empty (demo mode)' })
+"Locked: $((ConvertFrom-Json $m.Groups[1].Value).Count) products."
+if ($created) { 'A NEW data key was made. Put it in Apps Script > Project settings > Script properties as DATA_KEY.' }
+if ($CopyKey -or $created) { Set-Clipboard -Value $keyB64; 'DATA_KEY copied to the clipboard - paste it as the value of DATA_KEY.' }

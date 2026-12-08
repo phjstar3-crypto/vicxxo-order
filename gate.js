@@ -1,33 +1,54 @@
-// 비밀번호 화면 — 상품·가격 데이터와 구글 시트 주소는 data/locked.js 에 암호화되어 있어요.
-// 비밀번호가 맞으면 풀어서 window.PRODUCTS_RAW 등에 넣고, data-next 에 적힌 스크립트를 차례로 불러옵니다.
-// 한 번 맞히면 이 기기에서는 다시 묻지 않아요 (데이터를 새 비밀번호로 잠그면 다시 물어요).
+// 거래처 로그인 화면 — 가입 신청 → 삼묘상점 승인 → 자기 아이디·비밀번호로 로그인
+// 로그인하면 구글 시트(Apps Script)가 로그인 토큰과 상품 데이터 열쇠를 줘요.
+// 열쇠로 data/locked.js 를 풀어 window.PRODUCTS_RAW 등에 넣고, data-next 의 스크립트를 차례로 불러옵니다.
+// 한 번 로그인하면 이 기기에서는 다시 묻지 않아요 (로그아웃하거나 계정이 정지되면 다시 물어요).
 (function () {
   "use strict";
   const me = document.currentScript;
   const NEXT = (me.dataset.next || "").split(/\s+/).filter(Boolean);
-  const KEY_STORE = "samyo-gate-key";
+  const NEEDS_DATA = me.dataset.decrypt !== "no";
+  const STORE = "samyo-session";
+  const ENDPOINT = String((window.ORDER_CONFIG || {}).appsScriptUrl || "").trim();
   const L = window.LOCKED_DATA;
 
   const b64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
-  const toB64 = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf)));
+  const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
-  async function deriveRaw(pw) {
-    const base = await crypto.subtle.importKey("raw", new TextEncoder().encode(pw), "PBKDF2", false, ["deriveBits"]);
-    return crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt: b64(L.salt), iterations: L.iter }, base, 256);
+  // ---- 로그인 정보 (다른 스크립트도 씀: window.Session) ----
+  const Session = {
+    get() { try { return JSON.parse(localStorage.getItem(STORE) || "null"); } catch { return null; } },
+    set(s) { try { localStorage.setItem(STORE, JSON.stringify(s)); } catch {} },
+    clear() { try { localStorage.removeItem(STORE); } catch {} },
+    get token() { return (this.get() || {}).token || ""; },
+    get account() { return (this.get() || {}).account || null; },
+    async logout() {
+      const t = this.token;
+      this.clear();
+      if (t && ENDPOINT) try { await call("logout", { token: t }); } catch {}
+      location.reload();
+    },
+  };
+  window.Session = Session;
+
+  async function call(action, payload) {
+    let res;
+    try {
+      res = await fetch(ENDPOINT, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify({ action, ...payload }) });
+    } catch { throw new Error("서버에 연결하지 못했어요. 인터넷 연결을 확인해 주세요"); }
+    let data;
+    try { data = await res.json(); } catch { throw new Error("서버 응답을 읽지 못했어요"); }
+    if (!data.ok) throw new Error(data.error || "요청을 처리하지 못했어요");
+    return data;
   }
-  async function open(rawKey) {
-    const key = await crypto.subtle.importKey("raw", rawKey, "AES-CBC", false, ["decrypt"]);
+
+  async function decrypt(keyB64) {
+    const key = await crypto.subtle.importKey("raw", b64(keyB64), "AES-CBC", false, ["decrypt"]);
     const plain = await crypto.subtle.decrypt({ name: "AES-CBC", iv: b64(L.iv) }, key, b64(L.ct));
     const data = JSON.parse(new TextDecoder().decode(plain));
     if (!data || !Array.isArray(data.products)) throw new Error("bad");
     return data;
   }
 
-  function apply(data) {
-    window.PRODUCTS_RAW = data.products;
-    window.PRODUCTS_UPDATED_AT = data.updatedAt || "";
-    window.ORDER_CONFIG = Object.assign({}, window.ORDER_CONFIG || {}, { appsScriptUrl: data.appsScriptUrl || "" });
-  }
   function loadNext(i = 0) {
     if (i >= NEXT.length) return;
     const s = document.createElement("script");
@@ -35,73 +56,152 @@
     s.onload = () => loadNext(i + 1);
     document.body.appendChild(s);
   }
-  function unlock(data) {
-    apply(data);
+  function accountChip(acc) {
+    const nav = document.querySelector(".top-actions");
+    if (!nav || !acc) return;
+    const wrap = document.createElement("span");
+    wrap.className = "acct";
+    wrap.innerHTML = `<span class="acct-name">${esc(acc.company)}</span><button type="button" class="ghost acct-out">로그아웃</button>`;
+    wrap.querySelector("button").addEventListener("click", () => Session.logout());
+    nav.prepend(wrap);
+  }
+  async function enter(s) {
+    if (NEEDS_DATA) {
+      const data = await decrypt(s.dataKey);
+      window.PRODUCTS_RAW = data.products;
+      window.PRODUCTS_UPDATED_AT = data.updatedAt || "";
+    }
     document.getElementById("site-gate")?.remove();
     document.documentElement.classList.remove("locked");
+    accountChip(s.account);
     loadNext();
   }
 
   // ---- 화면 ----
   const css = `
   html.locked body > *:not(#site-gate){visibility:hidden}
-  #site-gate{position:fixed;inset:0;z-index:9999;display:grid;place-items:center;padding:24px;background:#f4f3f1;
+  #site-gate{position:fixed;inset:0;z-index:9999;overflow:auto;display:grid;place-items:center;padding:24px;background:#f4f3f1;
     font-family:Pretendard Variable,Pretendard,-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;color:#1b2533}
-  #site-gate form{width:min(380px,100%);background:#fff;border-radius:24px;padding:32px 28px 28px;text-align:center;
+  #site-gate .card{width:min(400px,100%);background:#fff;border-radius:24px;padding:30px 26px 24px;text-align:center;
     box-shadow:0 2px 6px rgba(0,27,55,.06),0 18px 40px rgba(0,27,55,.10)}
-  #site-gate img{height:88px;margin:-6px auto 10px;display:block}
+  #site-gate img{height:84px;margin:-6px auto 8px;display:block}
   #site-gate h1{font-size:20px;margin:0 0 6px;letter-spacing:-.02em}
-  #site-gate p{margin:0 0 20px;color:#8a919b;font-size:14px;line-height:1.5}
-  #site-gate input{width:100%;box-sizing:border-box;height:52px;border-radius:14px;border:0;background:#f2f1ef;padding:0 16px;
+  #site-gate .lead{margin:0 0 18px;color:#8a919b;font-size:14px;line-height:1.5}
+  #site-gate form{display:grid;gap:8px;text-align:left}
+  #site-gate label{font-size:13px;color:#4e5968;display:grid;gap:4px}
+  #site-gate input{width:100%;box-sizing:border-box;height:48px;border-radius:12px;border:0;background:#f2f1ef;padding:0 14px;
     font:inherit;font-size:16px;color:inherit;outline:none}
   #site-gate input:focus{box-shadow:0 0 0 2px #1e4d76}
-  #site-gate button{width:100%;height:52px;margin-top:12px;border:0;border-radius:14px;background:#b92f38;color:#fff;
+  #site-gate .go{width:100%;height:52px;margin-top:8px;border:0;border-radius:14px;background:#b92f38;color:#fff;
     font:inherit;font-size:16px;font-weight:700;cursor:pointer}
-  #site-gate button:disabled{opacity:.6;cursor:default}
-  #site-gate .err{color:#d6343f;font-size:13px;min-height:18px;margin:10px 0 0}`;
+  #site-gate .go:disabled{opacity:.6;cursor:default}
+  #site-gate .err{color:#d6343f;font-size:13px;min-height:18px;margin:6px 0 0;text-align:center}
+  #site-gate .swap{margin:14px 0 0;font-size:14px;color:#8a919b}
+  #site-gate .swap button{border:0;background:none;color:#1e4d76;font:inherit;font-weight:700;cursor:pointer;padding:4px}
+  #site-gate .two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}
+  #site-gate .hint{font-size:12px;color:#9aa1aa;margin:-2px 0 2px}
+  #site-gate .okbox{background:#e8f7ef;color:#11804c;border-radius:14px;padding:16px;font-size:14px;line-height:1.6;margin:4px 0 0}`;
 
-  function showForm(msg) {
-    const st = document.createElement("style"); st.textContent = css; document.head.appendChild(st);
-    const box = document.createElement("div");
-    box.id = "site-gate";
-    box.innerHTML = `<form autocomplete="off">
-      <img src="images/logo.png" alt="삼묘상점">
-      <h1>삼묘상점 거래처 전용</h1>
-      <p>전달받은 비밀번호를 입력해 주세요.</p>
-      <input type="password" aria-label="비밀번호" placeholder="비밀번호" required>
-      <button type="submit">들어가기</button>
-      <p class="err" role="alert">${msg || ""}</p>
-    </form>`;
-    document.body.appendChild(box);
-    const form = box.querySelector("form"), input = box.querySelector("input"), btn = box.querySelector("button"), err = box.querySelector(".err");
-    input.focus();
+  let box;
+  function frame(inner) {
+    if (!box) {
+      const st = document.createElement("style"); st.textContent = css; document.head.appendChild(st);
+      box = document.createElement("div"); box.id = "site-gate";
+      document.body.appendChild(box);
+    }
+    box.innerHTML = `<div class="card"><img src="images/logo.png" alt="삼묘상점"><h1>삼묘상점 거래처 전용</h1>${inner}</div>`;
+    return box;
+  }
+  function message(msg) { frame(`<p class="lead">${esc(msg)}</p>`); }
+
+  function showLogin(msg) {
+    const b = frame(`<p class="lead">가입 승인을 받은 아이디로 로그인해 주세요.</p>
+      <form autocomplete="on">
+        <label>아이디<input name="loginId" autocomplete="username" autocapitalize="off" spellcheck="false" required></label>
+        <label>비밀번호<input name="password" type="password" autocomplete="current-password" required></label>
+        <button class="go" type="submit">로그인</button>
+        <p class="err" role="alert">${esc(msg || "")}</p>
+      </form>
+      <p class="swap">처음이신가요? <button type="button" data-to="signup">가입 신청</button></p>`);
+    const form = b.querySelector("form"), btn = b.querySelector(".go"), err = b.querySelector(".err");
+    b.querySelector("[data-to]").addEventListener("click", () => showSignup());
+    form.elements.loginId.focus();
     form.addEventListener("submit", async (e) => {
       e.preventDefault();
       btn.disabled = true; btn.textContent = "확인 중…"; err.textContent = "";
       try {
-        const raw = await deriveRaw(input.value);
-        const data = await open(raw);
-        try { localStorage.setItem(KEY_STORE, toB64(raw)); } catch {}
-        unlock(data);
-      } catch {
-        err.textContent = "비밀번호가 맞지 않아요.";
-        btn.disabled = false; btn.textContent = "들어가기";
-        input.select();
+        const r = await call("login", { loginId: form.elements.loginId.value.trim(), password: form.elements.password.value });
+        const s = { token: r.token, account: r.account, dataKey: r.dataKey };
+        Session.set(s);
+        await enter(s);
+      } catch (x) {
+        err.textContent = x.message === "bad" ? "상품 데이터를 열지 못했어요. 삼묘상점에 알려 주세요." : x.message;
+        btn.disabled = false; btn.textContent = "로그인";
+      }
+    });
+  }
+
+  function showSignup() {
+    const b = frame(`<p class="lead">가입 신청을 보내면 삼묘상점에서 확인 후 승인해 드려요.</p>
+      <form autocomplete="on">
+        <label>아이디<input name="loginId" autocomplete="username" autocapitalize="off" spellcheck="false" required pattern="[a-z0-9_]{4,20}" maxlength="20"></label>
+        <p class="hint">영문 소문자·숫자 4~20자</p>
+        <div class="two">
+          <label>비밀번호<input name="password" type="password" autocomplete="new-password" required minlength="6"></label>
+          <label>비밀번호 확인<input name="password2" type="password" autocomplete="new-password" required minlength="6"></label>
+        </div>
+        <p class="hint">6자 이상 · 삼묘상점도 알 수 없게 암호화해 저장해요</p>
+        <label>업체명<input name="company" autocomplete="organization" required maxlength="60"></label>
+        <div class="two">
+          <label>담당자<input name="person" autocomplete="name" required maxlength="30"></label>
+          <label>연락처<input name="phone" type="tel" autocomplete="tel" required maxlength="30"></label>
+        </div>
+        <button class="go" type="submit">가입 신청</button>
+        <p class="err" role="alert"></p>
+      </form>
+      <p class="swap">이미 승인을 받았나요? <button type="button" data-to="login">로그인</button></p>`);
+    const form = b.querySelector("form"), btn = b.querySelector(".go"), err = b.querySelector(".err");
+    b.querySelector("[data-to]").addEventListener("click", () => showLogin());
+    form.elements.loginId.addEventListener("input", (e) => { e.target.value = e.target.value.toLowerCase(); });
+    form.elements.loginId.focus();
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const f = Object.fromEntries(new FormData(form));
+      if (f.password !== f.password2) { err.textContent = "비밀번호 두 개가 서로 달라요."; return; }
+      btn.disabled = true; btn.textContent = "보내는 중…"; err.textContent = "";
+      try {
+        await call("signup", { loginId: f.loginId.trim(), password: f.password, company: f.company, person: f.person, phone: f.phone });
+        const done = frame(`<div class="okbox"><b>가입 신청을 보냈어요.</b><br>삼묘상점에서 승인하면 <b>${esc(f.loginId.trim())}</b> 아이디와 정한 비밀번호로 로그인할 수 있어요.</div>
+          <p class="swap"><button type="button" data-to="login">로그인 화면으로</button></p>`);
+        done.querySelector("[data-to]").addEventListener("click", () => showLogin());
+      } catch (x) {
+        err.textContent = x.message;
+        btn.disabled = false; btn.textContent = "가입 신청";
       }
     });
   }
 
   async function start() {
     document.documentElement.classList.add("locked");
-    if (!L || !window.crypto?.subtle) {
-      showForm(!L ? "데이터를 불러오지 못했어요." : "이 브라우저에서는 열 수 없어요. 크롬이나 사파리로 열어 주세요.");
+    if (!ENDPOINT) { message("아직 준비 중이에요. 삼묘상점에 문의해 주세요."); return; }
+    if (NEEDS_DATA && (!L || !window.crypto?.subtle)) {
+      message(!L ? "데이터를 불러오지 못했어요." : "이 브라우저에서는 열 수 없어요. 크롬이나 사파리로 열어 주세요.");
       return;
     }
-    const saved = (() => { try { return localStorage.getItem(KEY_STORE); } catch { return null; } })();
-    if (saved) {
-      try { unlock(await open(b64(saved))); return; } catch { try { localStorage.removeItem(KEY_STORE); } catch {} }
+    const s = Session.get();
+    if (!s || !s.token) { showLogin(); return; }
+    try { await enter(s); }
+    catch { Session.clear(); showLogin(); return; }
+    // 계정이 정지됐거나 상품 열쇠가 바뀌었는지 뒤에서 확인
+    try {
+      const r = await call("me", { token: s.token });
+      if (r.dataKey !== s.dataKey || JSON.stringify(r.account) !== JSON.stringify(s.account)) {
+        Session.set({ ...s, account: r.account, dataKey: r.dataKey });
+        if (r.dataKey !== s.dataKey) location.reload();
+      }
+    } catch (x) {
+      if (/로그인이 필요/.test(x.message)) { Session.clear(); location.reload(); }
     }
-    showForm();
   }
   start();
 })();

@@ -334,3 +334,11 @@ pre {
   .cart-fab:hover { background: var(--accent-strong); }
   .cart-fab span { background: #fff; color: var(--accent); border-radius: 999px; padding: 0 8px; margin-left: 6px; font-size: 13px; }
 }
+
+/* 로그인한 거래처 표시 (gate.js) */
+.acct { display: inline-flex; align-items: center; gap: 8px; }
+.acct-name { font-size: 14px; font-weight: 600; color: var(--text); white-space: nowrap; max-width: 180px; overflow: hidden; text-overflow: ellipsis; }
+.acct .acct-out { height: 40px; padding: 0 14px; border-radius: 12px; font-size: 14px; font-weight: 600; background: var(--fill); color: var(--text); }
+@media (max-width: 700px) { .acct-name { display: none; } }
+
+.top-actions button, .top-actions a { white-space: nowrap; }

@@ -1,14 +1,12 @@
-// 발주 저장 · 구글 시트 내보내기 · 발주 기록 조회
-// config.js 의 appsScriptUrl 이 있으면 구글 Apps Script(구글 시트)와 통신하고,
-// 비어 있으면 '데모 모드'로 이 브라우저(localStorage)에만 저장합니다.
+// 구글 Apps Script(구글 시트)와 통신 — 발주 저장 · 내 발주 조회 · 관리자 기능
+// 거래처 요청에는 로그인 토큰(window.Session)을, 관리자 요청에는 관리자 키를 붙여 보냅니다.
 (function () {
   "use strict";
 
-  const CFG = window.ORDER_CONFIG || {};
-  const ENDPOINT = (CFG.appsScriptUrl || "").trim();
-  const DEMO_KEY = "samyo-orders-demo";
+  const ENDPOINT = String((window.ORDER_CONFIG || {}).appsScriptUrl || "").trim();
 
   async function call(action, payload) {
+    if (!ENDPOINT) throw new Error("구글 시트에 연결되지 않았어요 (config.js 의 appsScriptUrl)");
     let res;
     try {
       // text/plain 으로 보내야 Apps Script가 추가 확인(preflight) 없이 받습니다.
@@ -27,58 +25,34 @@
     return data;
   }
 
-  const demo = {
-    load() { try { return JSON.parse(localStorage.getItem(DEMO_KEY) || "[]"); } catch { return []; } },
-    save(list) { localStorage.setItem(DEMO_KEY, JSON.stringify(list)); },
-  };
-  function nextId(list, iso) {
-    const day = window.OrderDoc.dateKey(iso).slice(2).replace(/-/g, "");
-    const n = list.filter((o) => String(o.id).startsWith(day + "-")).length + 1;
-    return `${day}-${String(n).padStart(3, "0")}`;
+  // 거래처 요청: 로그인이 풀렸으면 로그인 화면으로
+  async function partner(action, payload) {
+    try {
+      return await call(action, { token: window.Session ? window.Session.token : "", ...payload });
+    } catch (err) {
+      if (/로그인이 필요/.test(err.message) && window.Session) { window.Session.clear(); location.reload(); }
+      throw err;
+    }
   }
 
   window.OrderAPI = {
     remote: !!ENDPOINT,
 
-    /** 발주 접수 → 발주번호가 붙은 주문을 돌려줍니다 */
-    async submitOrder(order) {
-      if (ENDPOINT) return (await call("order", { order })).order;
-      const list = demo.load();
-      const createdAt = new Date().toISOString();
-      const saved = { ...order, id: nextId(list, createdAt), createdAt, status: "new", confirmedAt: "" };
-      list.push(saved);
-      demo.save(list);
-      return saved;
-    },
+    // ---- 거래처 ----
+    /** 발주 접수 → 발주번호가 붙은 주문 */
+    async submitOrder(order) { return (await partner("order", { order })).order; },
+    /** 내 발주만 */
+    async myOrders() { return (await partner("myOrders", {})).orders; },
 
-    /** 구글 시트로 내보내기 → 시트 주소 (데모 모드면 null) */
-    async exportSheet(spec) {
-      if (!ENDPOINT) return null;
-      return (await call("export", { spec })).url;
-    },
-
-    /** 발주 기록 전체 (거래처 · 관리자 모두 볼 수 있음) */
-    async listOrders() {
-      if (ENDPOINT) return (await call("list", {})).orders;
-      return demo.load();
-    },
-
-    /** 관리자 키 확인 */
-    async verifyKey(key) {
-      if (ENDPOINT) await call("auth", { key });
-      return true;
-    },
-
-    /** 상태 바꾸기 (관리자): status = "new" | "confirmed" | "shipped" */
-    async setStatus(id, status, key) {
-      if (ENDPOINT) return (await call("status", { id, status, key })).order;
-      const list = demo.load();
-      const o = list.find((x) => x.id === id);
-      if (!o) throw new Error("발주를 찾지 못했어요");
-      o.status = status;
-      o.confirmedAt = status === "new" ? "" : new Date().toISOString();
-      demo.save(list);
-      return o;
-    },
+    // ---- 관리자 ----
+    async verifyKey(key) { await call("auth", { key }); return true; },
+    async adminOrders(key) { return (await call("adminOrders", { key })).orders; },
+    /** status = "new" | "confirmed" | "shipped" */
+    async setStatus(id, status, key) { return (await call("status", { id, status, key })).order; },
+    async accounts(key) { return (await call("accounts", { key })).accounts; },
+    /** status = "pending" | "approved" | "stopped" */
+    async setAccount(id, status, key) { return (await call("setAccount", { id, status, key })).account; },
+    /** 임시 비밀번호를 만들어 돌려줘요 */
+    async resetPassword(id, key) { return (await call("resetPassword", { id, key })).password; },
   };
 })();

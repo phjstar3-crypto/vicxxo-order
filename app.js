@@ -309,6 +309,14 @@
       const saved = JSON.parse(localStorage.getItem(FORM_KEY) || "{}");
       for (const [k, v] of Object.entries(saved)) if (form.elements[k]) form.elements[k].value = v;
     } catch {}
+    // 로그인한 거래처 정보로 채워요 (업체명은 가입한 이름으로 고정)
+    const acc = window.Session && window.Session.account;
+    if (acc) {
+      form.elements.company.value = acc.company;
+      form.elements.company.readOnly = true;
+      if (!form.elements.person.value) form.elements.person.value = acc.person || "";
+      if (!form.elements.phone.value) form.elements.phone.value = acc.phone || "";
+    }
     form.addEventListener("input", () => {
       const { company, person, phone, address } = Object.fromEntries(new FormData(form));
       try { localStorage.setItem(FORM_KEY, JSON.stringify({ company, person, phone, address })); } catch {}

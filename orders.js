@@ -1,18 +1,19 @@
 // 발주 내역 화면 — 날짜별 발주 목록 · 주문 내용 · 출력
-// 거래처도 볼 수 있고, '확인 완료' 표시는 관리자 키를 입력한 삼묘상점만 할 수 있어요.
+// <body data-mode="partner">  orders.html : 로그인한 거래처가 자기 발주만 봐요 (읽기 전용)
+// <body data-mode="admin">    admin.html  : 삼묘상점이 모든 발주를 보고 확인 완료 · 발송 완료(출고 반영)를 해요
 (function () {
   "use strict";
 
   const D = window.OrderDoc;
   const API = window.OrderAPI;
+  const ADMIN = document.body.dataset.mode === "admin";
   const KEY_STORE = "samyo-admin-key";
   const $ = (s) => document.querySelector(s);
+  const on = (s, ev, fn) => { const el = $(s); if (el) el.addEventListener(ev, fn); };
   const { esc, won, num } = D;
 
   const state = { orders: [], sel: null, filter: "all", q: "", key: "" };
-  try { state.key = localStorage.getItem(KEY_STORE) || ""; } catch {}
-  // 데모 모드에서는 키 없이 모두 가능
-  const isAdmin = () => !API.remote || !!state.key;
+  if (ADMIN) try { state.key = localStorage.getItem(KEY_STORE) || ""; } catch {}
   const STATUS_TEXT = { new: "접수됨 · 확인 전", confirmed: "확인 완료", shipped: "발송 완료" };
   const ROW_TEXT = { new: "확인 전", confirmed: "확인 완료", shipped: "발송 완료" };
   const rowCls = (o) => ({ confirmed: "ok", shipped: "ship" })[o.status] || "new";
@@ -20,20 +21,23 @@
   function toast(msg) {
     const t = $("#toast");
     t.textContent = msg; t.classList.add("show");
-    clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove("show"), 2000);
+    clearTimeout(toast._t); toast._t = setTimeout(() => t.classList.remove("show"), 2400);
   }
+  window.toast = toast;
 
   // ---- 불러오기 ----
   async function load({ quiet } = {}) {
+    if (ADMIN && !state.key) { openGate(); return; }
     const btn = $("#refresh");
     btn.disabled = true;
     try {
-      const list = await API.listOrders();
+      const list = ADMIN ? await API.adminOrders(state.key) : await API.myOrders();
       state.orders = list.slice().sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
       render();
       if (!quiet) toast(`발주 ${state.orders.length}건을 불러왔어요`);
     } catch (err) {
-      toast(err.message);
+      if (ADMIN && /관리자 키/.test(err.message)) { logout(true); openGate(err.message); }
+      else toast(err.message);
     } finally { btn.disabled = false; }
   }
 
@@ -46,13 +50,24 @@
     );
   }
 
-  function render() {
-    const today = D.dateKey(new Date().toISOString());
-    const fresh = state.orders.filter((o) => (o.status || "new") === "new");
-    $("#statToday").textContent = `${state.orders.filter((o) => D.dateKey(o.createdAt) === today).length}건`;
-    $("#statNew").textContent = `${fresh.length}건`;
-    $("#statAmount").textContent = won(fresh.reduce((a, o) => a + (o.totals.amount || 0), 0));
+  function renderStats() {
+    const st = (s) => state.orders.filter((o) => (o.status || "new") === s);
+    if (ADMIN) {
+      const today = D.dateKey(new Date().toISOString());
+      const fresh = st("new");
+      $("#statToday").textContent = `${state.orders.filter((o) => D.dateKey(o.createdAt) === today).length}건`;
+      $("#statNew").textContent = `${fresh.length}건`;
+      $("#statAmount").textContent = won(fresh.reduce((a, o) => a + (o.totals.amount || 0), 0));
+    } else {
+      $("#statAll").textContent = `${state.orders.length}건`;
+      $("#statWait").textContent = `${st("new").length + st("confirmed").length}건`;
+      $("#statShip").textContent = `${st("shipped").length}건`;
+    }
+  }
 
+  function render() {
+    renderStats();
+    const today = D.dateKey(new Date().toISOString());
     const list = filtered();
     const byDay = new Map();
     for (const o of list) {
@@ -68,7 +83,7 @@
           ${items.map((o) => `
             <button type="button" class="row${state.sel === o.id ? " on" : ""}" data-id="${esc(o.id)}">
               <span class="dot ${rowCls(o)}" aria-hidden="true"></span>
-              <span class="who"><b>${esc(o.customer.company)}</b><small>${D.timeLabel(o.createdAt)} · ${esc(o.id)} · ${o.totals.kinds}종 ${num(o.totals.qty)}개</small></span>
+              <span class="who"><b>${esc(ADMIN ? o.customer.company : o.id)}</b><small>${D.timeLabel(o.createdAt)}${ADMIN ? ` · ${esc(o.id)}` : ""} · ${o.totals.kinds}종 ${num(o.totals.qty)}개</small></span>
               <span class="amt"><b>${won(o.totals.amount)}</b><small class="${rowCls(o)}">${ROW_TEXT[o.status] || ROW_TEXT.new}</small></span>
             </button>`).join("")}
         </section>`).join("")
@@ -85,34 +100,34 @@
     document.body.classList.toggle("has-sel", !!o);
     if (!o) return;
     const st = o.status || "new";
-    const ok = st === "confirmed", shipped = st === "shipped";
+    const shipped = st === "shipped";
     const pill = $("#statusPill");
     pill.textContent = STATUS_TEXT[st];
-    pill.className = `pill ${st === "new" ? "new" : st === "shipped" ? "ship" : "ok"}`;
+    pill.className = `pill ${st === "new" ? "new" : shipped ? "ship" : "ok"}`;
     $("#confirmedAt").textContent = st !== "new" && o.confirmedAt
       ? `${D.whenLabel(o.confirmedAt)} 삼묘상점 ${shipped ? "발송" : "확인"}` : "";
-    const t = $("#toggleStatus");
-    t.hidden = !isAdmin() || shipped;
-    t.textContent = ok ? "확인 취소" : "확인 완료로 표시";
-    t.className = ok ? "" : "confirm";
-    // 발송 완료 · 출고 반영 (관리자만)
-    $("#shipRow").hidden = !isAdmin();
-    $("#shipBtn").hidden = shipped;
-    $("#shipDone").hidden = !shipped;
+    if (ADMIN) {
+      const t = $("#toggleStatus");
+      t.hidden = shipped;
+      t.textContent = st === "confirmed" ? "확인 취소" : "확인 완료로 표시";
+      t.className = st === "confirmed" ? "" : "confirm";
+      $("#shipBtn").hidden = shipped;
+      $("#shipDone").hidden = !shipped;
+    }
     $("#doc").innerHTML = D.html(o);
   }
 
   function renderAdmin() {
     const b = $("#adminBtn");
-    b.hidden = !API.remote;
-    b.textContent = state.key ? "관리자 로그아웃" : "관리자";
+    if (b) b.hidden = !state.key;
   }
 
-  // ---- 관리자 로그인 ----
+  // ---- 관리자 로그인 (admin.html) ----
   function openGate(msg) {
+    if (!ADMIN) return;
     $("#gateError").hidden = !msg; $("#gateError").textContent = msg || "";
     $("#gateKey").value = "";
-    $("#gate").showModal();
+    if (!$("#gate").open) $("#gate").showModal();
     $("#gateKey").focus();
   }
   async function submitGate() {
@@ -125,46 +140,49 @@
       state.key = key;
       try { localStorage.setItem(KEY_STORE, key); } catch {}
       $("#gate").close();
-      render();
+      document.dispatchEvent(new CustomEvent("admin-key", { detail: key }));
+      load({ quiet: true });
       toast("관리자로 로그인했어요");
     } catch (err) {
       $("#gateError").hidden = false; $("#gateError").textContent = err.message;
     } finally { btn.disabled = false; }
   }
-  function logout() {
+  function logout(silent) {
     state.key = "";
     try { localStorage.removeItem(KEY_STORE); } catch {}
-    render();
-    toast("관리자에서 로그아웃했어요");
+    state.orders = []; render();
+    document.dispatchEvent(new CustomEvent("admin-key", { detail: "" }));
+    if (!silent) { toast("관리자에서 로그아웃했어요"); openGate(); }
   }
+  window.AdminKey = { get: () => state.key, expired: (msg) => { logout(true); openGate(msg); } };
 
   // ---- 이벤트 ----
-  $("#gateOk").addEventListener("click", submitGate);
-  $("#gateKey").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); submitGate(); } });
-  $("#gateCancel").addEventListener("click", () => $("#gate").close());
-  $("#adminBtn").addEventListener("click", () => (state.key ? logout() : openGate()));
-  $("#refresh").addEventListener("click", () => load());
-  $(".seg").addEventListener("click", (e) => {
+  on("#gateOk", "click", submitGate);
+  on("#gateKey", "keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); submitGate(); } });
+  on("#gate", "cancel", (e) => e.preventDefault()); // 관리자 화면은 로그인해야만 써요
+  on("#adminBtn", "click", () => logout());
+  on("#refresh", "click", () => load());
+  on(".seg", "click", (e) => {
     const b = e.target.closest("button[data-f]"); if (!b) return;
     state.filter = b.dataset.f;
     for (const x of document.querySelectorAll(".seg button")) x.setAttribute("aria-pressed", x === b);
     render();
   });
-  $("#q").addEventListener("input", (e) => { state.q = e.target.value; render(); });
-  $("#orderList").addEventListener("click", (e) => {
+  on("#q", "input", (e) => { state.q = e.target.value; render(); });
+  on("#orderList", "click", (e) => {
     const b = e.target.closest(".row"); if (!b) return;
     state.sel = b.dataset.id;
     history.replaceState(null, "", `#${encodeURIComponent(state.sel)}`);
     render();
     if (window.matchMedia("(max-width: 1000px)").matches) window.scrollTo({ top: 0 });
   });
-  $("#back").addEventListener("click", () => {
+  on("#back", "click", () => {
     state.sel = null;
     history.replaceState(null, "", location.pathname);
     render();
   });
 
-  $("#toggleStatus").addEventListener("click", async (e) => {
+  on("#toggleStatus", "click", async (e) => {
     const o = state.orders.find((x) => x.id === state.sel); if (!o) return;
     const next = o.status === "confirmed" ? "new" : "confirmed";
     const btn = e.currentTarget;
@@ -175,11 +193,12 @@
       render();
       toast(next === "confirmed" ? "확인 완료로 표시했어요" : "확인 전으로 되돌렸어요");
     } catch (err) {
-      if (/관리자 키/.test(err.message)) { logout(); openGate(err.message); }
+      if (/관리자 키/.test(err.message)) { logout(true); openGate(err.message); }
       else toast(err.message);
     } finally { btn.disabled = false; }
   });
-  // ---- 발송 완료 · 출고 반영 ----
+
+  // ---- 발송 완료 · 출고 반영 (관리자) ----
   // 삼묘오피스 주소 뒤에 #ship-발주번호-SKU-수량-SKU-수량… 을 붙여 엽니다.
   // (삼묘오피스는 '#이름' 형태만 받을 수 있어서 영문·숫자·하이픈으로만 만들어요. 'SKU-' 머리말은 뺍니다.)
   function shipLines(o) {
@@ -200,14 +219,14 @@
     if (!url) { toast("config.js 에 삼묘오피스 주소(officeUrl)를 넣어 주세요"); return null; }
     return window.open(url, "_blank", "noopener");
   }
-  $("#shipBtn").addEventListener("click", () => {
+  on("#shipBtn", "click", () => {
     const o = state.orders.find((x) => x.id === state.sel); if (!o) return;
     const lines = shipLines(o);
     $("#shipSummary").textContent = `${o.customer.company} · ${o.id} · ${lines.length}종 ${num(lines.reduce((a, [, q]) => a + q, 0))}개`;
     $("#shipDialog").showModal();
   });
-  $("#shipCancel").addEventListener("click", () => $("#shipDialog").close());
-  $("#shipOk").addEventListener("click", async (e) => {
+  on("#shipCancel", "click", () => $("#shipDialog").close());
+  on("#shipOk", "click", async (e) => {
     const o = state.orders.find((x) => x.id === state.sel); if (!o) return;
     const btn = e.currentTarget;
     openOffice(o); // 팝업 차단을 피하려고 클릭하는 순간 먼저 엽니다
@@ -220,22 +239,22 @@
       toast("발송 완료로 표시했어요. 삼묘오피스에서 출고 반영을 눌러 주세요");
     } catch (err) {
       $("#shipDialog").close();
-      if (/관리자 키/.test(err.message)) { logout(); openGate(err.message); }
+      if (/관리자 키/.test(err.message)) { logout(true); openGate(err.message); }
       else toast(err.message);
     } finally { btn.disabled = false; }
   });
-  $("#shipAgain").addEventListener("click", () => {
+  on("#shipAgain", "click", () => {
     const o = state.orders.find((x) => x.id === state.sel); if (o) openOffice(o);
   });
 
-  $("#saveXlsx").addEventListener("click", async (e) => {
+  on("#saveXlsx", "click", async (e) => {
     const o = state.orders.find((x) => x.id === state.sel); if (!o) return;
     const btn = e.currentTarget;
     btn.disabled = true;
     try { await window.saveOrderXlsx(o); } catch { toast("엑셀 파일을 만들지 못했어요"); }
     finally { btn.disabled = false; }
   });
-  $("#print").addEventListener("click", () => {
+  on("#print", "click", () => {
     const o = state.orders.find((x) => x.id === state.sel); if (!o) return;
     const old = document.title;
     document.title = D.fileBase(o); // PDF로 저장할 때 파일 이름
@@ -246,6 +265,6 @@
   // ---- 시작 ----
   // 주문 화면에서 '발주 내역 보기'로 오면 그 발주를 바로 열어요 (orders.html#발주번호)
   if (location.hash.length > 1) state.sel = decodeURIComponent(location.hash.slice(1));
-  $("#demoBanner").hidden = API.remote;
+  window.reloadOrders = load;
   load({ quiet: true });
 })();

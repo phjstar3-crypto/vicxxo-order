@@ -4,62 +4,32 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="robots" content="noindex" />
-  <title>삼묘상점 발주 내역</title>
+  <title>삼묘상점 내 발주 내역</title>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" />
   <link rel="stylesheet" href="style.css" />
   <link rel="stylesheet" href="orders.css" />
 </head>
-<body class="admin-page">
+<body class="admin-page" data-mode="partner">
   <header class="topbar no-print">
     <div class="brand">
       <img class="logo-img" src="images/logo.png" alt="삼묘상점" />
       <div>
-        <h1>발주 내역</h1>
-        <p class="sub" id="modeText">보낸 발주가 잘 접수됐는지 확인할 수 있어요</p>
+        <h1>내 발주 내역</h1>
+        <p class="sub">보낸 발주가 잘 접수됐는지, 언제 발송됐는지 확인할 수 있어요</p>
       </div>
       <nav class="top-actions">
         <button id="refresh" type="button" class="ghost">새로고침</button>
-        <button id="adminBtn" type="button" class="ghost" hidden>관리자</button>
         <a class="top-link blue" href="./">‹ 주문하기</a>
       </nav>
     </div>
   </header>
 
-  <div id="demoBanner" class="banner no-print" hidden>
-    <b>데모 모드</b> 구글 시트에 연결하기 전이라, 이 브라우저에서 보낸 발주만 보여요. README의 "구글 시트 연결"을 마치면 모든 거래처의 발주가 모여요.
-  </div>
-
-  <dialog id="gate" class="gate-dialog">
-    <form id="gateForm" class="gate-card" method="dialog">
-      <h2>관리자 로그인</h2>
-      <p class="muted">'확인 완료' 표시는 삼묘상점만 할 수 있어요. Apps Script에 설정한 ADMIN_KEY를 입력해 주세요. 이 기기에 저장돼서 다음부터는 묻지 않아요.</p>
-      <input id="gateKey" type="password" autocomplete="current-password" placeholder="관리자 키" />
-      <p id="gateError" class="warn" hidden></p>
-      <div class="actions">
-        <button id="gateCancel" type="button">취소</button>
-        <button id="gateOk" type="button" class="primary">로그인</button>
-      </div>
-    </form>
-  </dialog>
-
-  <dialog id="shipDialog" class="gate-dialog">
-    <form class="gate-card" method="dialog">
-      <h2>발송 완료 · 출고 반영</h2>
-      <p class="muted" id="shipSummary"></p>
-      <p class="muted">확인을 누르면 이 발주를 <b>발송 완료</b>로 표시하고, 새 탭에서 삼묘오피스를 열어요. 삼묘오피스에서 수량을 확인하고 <b>출고 반영</b>을 누르면 재고에서 빠져요. 같은 발주는 두 번 빠지지 않아요.</p>
-      <div class="actions">
-        <button id="shipCancel" type="button">취소</button>
-        <button id="shipOk" type="button" class="primary">발송 완료 · 삼묘오피스 열기</button>
-      </div>
-    </form>
-  </dialog>
-
-  <main id="admin" class="admin">
+  <main class="admin">
     <aside class="panel list-panel no-print">
       <div class="stats">
-        <div><span>오늘 발주</span><strong id="statToday">0건</strong></div>
-        <div><span>확인 전</span><strong id="statNew" class="blue">0건</strong></div>
-        <div><span>확인 전 금액</span><strong id="statAmount">0원</strong></div>
+        <div><span>전체 발주</span><strong id="statAll">0건</strong></div>
+        <div><span>처리 중</span><strong id="statWait" class="blue">0건</strong></div>
+        <div><span>발송 완료</span><strong id="statShip">0건</strong></div>
       </div>
       <div class="seg" role="tablist" aria-label="상태">
         <button type="button" data-f="all" aria-pressed="true">전체</button>
@@ -67,7 +37,7 @@
         <button type="button" data-f="confirmed" aria-pressed="false">확인 완료</button>
         <button type="button" data-f="shipped" aria-pressed="false">발송 완료</button>
       </div>
-      <input id="q" type="search" class="search" placeholder="업체명 · 담당자 · 발주번호 검색" autocomplete="off" />
+      <input id="q" type="search" class="search" placeholder="발주번호 · 담당자 검색" autocomplete="off" />
       <div id="orderList" class="order-list"></div>
     </aside>
 
@@ -82,14 +52,9 @@
           <span id="statusPill" class="pill"></span>
           <span id="confirmedAt" class="muted-sm"></span>
           <div class="tools">
-            <button id="toggleStatus" type="button"></button>
             <button id="saveXlsx" type="button">엑셀 저장</button>
             <button id="print" type="button" class="primary">주문서 출력</button>
           </div>
-        </div>
-        <div id="shipRow" class="ship-row no-print" hidden>
-          <button id="shipBtn" type="button" class="ship">발송 완료 · 출고 반영하기</button>
-          <p id="shipDone" class="ship-done" hidden>삼묘오피스 재고에 출고로 반영한 발주예요. <button id="shipAgain" type="button" class="link">삼묘오피스 다시 열기</button></p>
         </div>
         <div id="doc"></div>
       </div>
@@ -99,8 +64,7 @@
   <div id="toast" class="toast no-print" role="status" aria-live="polite"></div>
 
   <script src="config.js"></script>
-  <script src="data/locked.js"></script>
-  <!-- 비밀번호가 맞으면 아래 순서대로 불러와요 -->
-  <script src="gate.js" data-next="order-doc.js excel.js api.js orders.js"></script>
+  <!-- 로그인하면 아래 순서대로 불러와요 -->
+  <script src="gate.js" data-decrypt="no" data-next="order-doc.js excel.js api.js orders.js"></script>
 </body>
 </html>

@@ -173,3 +173,33 @@ button.ghost { height: 40px; padding: 0 16px; border-radius: 12px; font-size: 14
 .pill.ship { background: #e9f0f7; color: #1e4d76; }
 .dot.ship { background: #1e4d76; }
 .row small.ship, .amt small.ship { color: #1e4d76; }
+
+/* 관리자: 탭 */
+.tabs { max-width: 1680px; margin: 0 auto; padding: 0 24px; display: flex; gap: 4px; }
+.tabs button { height: 44px; padding: 0 16px; border-radius: 12px 12px 0 0; background: transparent; color: var(--muted); font-size: 15px; font-weight: 600; border-bottom: 3px solid transparent; }
+.tabs button:hover { background: var(--fill-2); color: var(--text); }
+.tabs button[aria-pressed="true"] { color: var(--text); border-bottom-color: var(--accent); }
+.tab-badge { display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 6px; margin-left: 4px; border-radius: 999px; background: var(--accent); color: #fff; font-size: 12px; font-weight: 700; }
+
+/* 관리자: 거래처 관리 */
+.acc-wrap { max-width: 980px; margin: 0 auto; padding: 24px; }
+.acc-panel { padding: 24px 28px; }
+.acc-head { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+.acc-head h2 { margin: 0; font-size: 20px; }
+.acc-seg { margin: 0 0 0 auto; min-width: 300px; }
+.acc-row { display: flex; align-items: center; gap: 16px; padding: 16px 4px; border-bottom: 1px solid var(--line); }
+.acc-row:last-child { border-bottom: 0; }
+.acc-who { flex: 1; min-width: 0; display: grid; gap: 3px; }
+.acc-who b { font-size: 16px; }
+.acc-who small { color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
+.acc-who code { font-size: 13px; background: var(--fill); padding: 1px 6px; border-radius: 6px; color: var(--text); }
+.acc-act { display: flex; gap: 8px; flex: none; }
+.acc-act button { height: 40px; padding: 0 14px; border-radius: 12px; font-size: 14px; }
+.temp-pw { margin: 4px 0; font-size: 28px; font-weight: 800; letter-spacing: .08em; text-align: center; background: var(--fill); border-radius: 14px; padding: 14px; font-variant-numeric: tabular-nums; }
+
+
+@media (max-width: 700px) {
+  .acc-row { flex-direction: column; align-items: stretch; }
+  .acc-act button { flex: 1; }
+  .acc-seg { min-width: 0; width: 100%; margin: 0; }
+}
