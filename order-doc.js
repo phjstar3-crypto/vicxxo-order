@@ -68,7 +68,8 @@
   function thumb(sku) {
     if (!/^SKU-[A-Z0-9]{8}$/i.test(String(sku || ""))) return `<span class="doc-thumb"></span>`;
     const v = window.PRODUCT_IMAGES_VERSION ? `?v=${window.PRODUCT_IMAGES_VERSION}` : "";
-    return `<img class="doc-thumb" src="images/${esc(sku)}.jpg${v}" alt="" loading="lazy" onerror="this.style.visibility='hidden'">`;
+    const synced = (window.PRODUCT_IMAGE_URLS || {})[sku];   // 삼묘오피스에서 동기화한 드라이브 사진
+    return `<img class="doc-thumb" src="${synced ? esc(synced) : `images/${esc(sku)}.jpg${v}`}" alt="" loading="lazy" onerror="this.style.visibility='hidden'">`;
   }
 
   // ---------- 수정 요청: 지금 발주(a)와 요청한 내용(b) 비교 ----------

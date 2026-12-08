@@ -81,8 +81,37 @@
     note.textContent = "관리자 미리보기예요. 거래처가 보는 화면과 같지만, 발주하기는 할 수 없어요.";
     document.querySelector(".topbar")?.after(note);
   }
+  // ---- 삼묘오피스에서 동기화한 상품 목록 · 사진 (구글 시트 '상품 데이터' 탭) ----
+  // 로그인하면 Apps Script가 catalog 를 같이 줘요. 없으면 예전처럼 data/locked.js 를 풀어 써요.
+  const okCatalog = (c) => !!(c && Array.isArray(c.products) && c.products.length);
+  const driveImg = (id) => `https://lh3.googleusercontent.com/d/${encodeURIComponent(id)}=w600`;
+  function applyCatalog(c) {
+    window.PRODUCTS_RAW = c.products;
+    window.PRODUCTS_UPDATED_AT = c.updatedAt || "";
+    window.DISCONTINUED_SKUS = Array.isArray(c.hide) ? c.hide : (window.DISCONTINUED_SKUS || []);
+    window.NEW_PRODUCTS = Object.assign({}, window.NEW_PRODUCTS || {}, c.newDates || {});
+    const urls = {}, fallback = {};
+    const repo = new Set(window.PRODUCT_IMAGES || []);
+    const v = window.PRODUCT_IMAGES_VERSION ? `?v=${window.PRODUCT_IMAGES_VERSION}` : "";
+    for (const [sku, id] of Object.entries(c.images || {})) {
+      if (!/^[\w-]{10,}$/.test(String(id))) continue;
+      urls[sku] = driveImg(id);
+      if (repo.has(sku)) fallback[urls[sku]] = `images/${sku}.jpg${v}`;
+    }
+    window.PRODUCT_IMAGE_URLS = urls;
+    window.PRODUCT_IMAGES = [...new Set([...repo, ...Object.keys(urls)])];
+    // 드라이브 사진이 안 뜨면 GitHub에 있는 예전 사진으로 바꿔요 (그 사진도 없으면 원래대로 빈칸)
+    window.addEventListener("error", (e) => {
+      const img = e.target;
+      if (!(img instanceof HTMLImageElement) || img.dataset.fb) return;
+      const alt = fallback[img.src];
+      if (!alt) return;
+      img.dataset.fb = "1"; img.src = alt; e.stopPropagation();
+    }, true);
+  }
   async function enter(s) {
-    if (NEEDS_DATA) {
+    if (okCatalog(s.catalog)) applyCatalog(s.catalog);
+    else if (NEEDS_DATA) {
       const data = await decrypt(s.dataKey);
       window.PRODUCTS_RAW = data.products;
       window.PRODUCTS_UPDATED_AT = data.updatedAt || "";
@@ -151,7 +180,7 @@
       btn.disabled = true; btn.textContent = "확인 중…"; err.textContent = "";
       try {
         const r = await call("login", { loginId: form.elements.loginId.value.trim(), password: form.elements.password.value });
-        const s = { token: r.token, account: r.account, dataKey: r.dataKey };
+        const s = { token: r.token, account: r.account, dataKey: r.dataKey, catalog: r.catalog || null };
         Session.set(s);
         await enter(s);
       } catch (x) {
@@ -219,7 +248,7 @@
       try {
         const r = await call("adminData", { key });
         Session.preview = true;
-        await enter({ dataKey: r.dataKey, account: null });
+        await enter({ dataKey: r.dataKey, account: null, catalog: r.catalog || null });
         return true;
       } catch { Session.preview = false; return false; }
     }
@@ -234,9 +263,11 @@
     // 계정이 정지됐거나 상품 열쇠가 바뀌었는지 뒤에서 확인
     try {
       const r = await call("me", { token: s.token });
-      if (r.dataKey !== s.dataKey || JSON.stringify(r.account) !== JSON.stringify(s.account)) {
-        Session.set({ ...s, account: r.account, dataKey: r.dataKey });
-        if (r.dataKey !== s.dataKey) location.reload();
+      const catChanged = JSON.stringify(r.catalog || null) !== JSON.stringify(s.catalog || null);
+      if (catChanged || r.dataKey !== s.dataKey || JSON.stringify(r.account) !== JSON.stringify(s.account)) {
+        Session.set({ ...s, account: r.account, dataKey: r.dataKey, catalog: r.catalog || null });
+        // 상품 목록이 새로 동기화됐으면 다시 열어서 반영 (고르던 상품은 그대로 남아요)
+        if (r.dataKey !== s.dataKey || catChanged) location.reload();
       }
     } catch (x) {
       if (/로그인이 필요/.test(x.message)) { Session.clear(); location.reload(); }

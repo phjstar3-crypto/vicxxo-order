@@ -23,7 +23,9 @@
       name, sku, category,
       retail: Number(price) || 0,                       // 판매가
       price: Math.round((Number(price) || 0) * RATE),  // 사입가 (주문 금액 계산 기준)
-      image: hasImage.has(sku) ? `images/${sku}.jpg${window.PRODUCT_IMAGES_VERSION ? `?v=${window.PRODUCT_IMAGES_VERSION}` : ""}` : "",
+      // 사진: 삼묘오피스에서 동기화한 드라이브 사진 → 없으면 GitHub images/ 폴더 사진
+      image: (window.PRODUCT_IMAGE_URLS || {})[sku] ||
+        (hasImage.has(sku) ? `images/${sku}.jpg${window.PRODUCT_IMAGES_VERSION ? `?v=${window.PRODUCT_IMAGES_VERSION}` : ""}` : ""),
       isNew: isNewSku(sku),
     }))
     .filter((p) => !(CFG.hiddenCategories || []).includes(p.category));
