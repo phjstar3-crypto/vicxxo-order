@@ -5,6 +5,7 @@
   const RATE = CFG.wholesaleRate > 0 ? CFG.wholesaleRate : 1;
   const CART_KEY = "samyo-wholesale-cart";
   const FORM_KEY = "samyo-wholesale-form";
+  const EDIT_KEY = "samyo-edit"; // 발주 내역에서 '수정하기'를 누르면 orders.js 가 넣어 둬요
 
   // ---- 데이터 정리 ----
   // 형식: [상품명, SKU, 카테고리, 판매가] — 사진은 images/<SKU>.jpg (data/images.js 목록에 있는 것만)
@@ -349,13 +350,28 @@
         .catch(() => toast("파일을 만들지 못했어요. 잠시 후 다시 시도해 주세요"));
     });
 
-    // 3) 발주하기 — 발주 기록에 저장
+    // 3) 발주하기 — 발주 기록에 저장 (수정 중이면 그 발주를 고치거나 수정 요청)
     $("#placeOrder").addEventListener("click", async (ev) => {
       if (!current) return;
       if (window.Session && window.Session.preview) { toast("관리자 미리보기에서는 발주할 수 없어요"); return; }
+      if (editing) {
+        try {
+          const { mode, order } = await busy(ev.currentTarget, "보내는 중…", () => window.OrderAPI.editOrder(editing.id, current));
+          $("#doneTitle").textContent = mode === "edited" ? "발주를 수정했어요" : "수정 요청을 보냈어요";
+          $("#doneText").innerHTML = `발주번호 <b>${esc(order.id)}</b><br>${order.totals.kinds}종 ${order.totals.qty.toLocaleString("ko-KR")}개 · ${won(order.totals.amount)}`
+            + (mode === "edited" ? "" : `<br><small>삼묘상점이 확인하고 반영하면 발주 내역에서 바뀐 주문서를 볼 수 있어요.</small>`);
+          $("#doneView").href = `orders.html#${encodeURIComponent(order.id)}`;
+          showReview(false);
+          endEdit();
+        } catch (err) {
+          toast(err.message || "보내지 못했어요. 잠시 후 다시 시도해 주세요");
+        }
+        return;
+      }
       try {
         const saved = await busy(ev.currentTarget, "발주하는 중…", () => window.OrderAPI.submitOrder(current));
         current = saved;
+        $("#doneTitle").textContent = "발주가 접수됐어요";
         $("#doneText").innerHTML = `발주번호 <b>${esc(saved.id)}</b><br>${esc(saved.customer.company)} · ${saved.totals.kinds}종 ${saved.totals.qty.toLocaleString("ko-KR")}개 · ${won(saved.totals.amount)}`;
         $("#doneView").href = `orders.html#${encodeURIComponent(saved.id)}`;
         showReview(false);
@@ -382,6 +398,64 @@
     $("#zoomDialog").addEventListener("click", () => $("#zoomDialog").close());
     $("#cartFab").addEventListener("click", () => $("#cart").scrollIntoView({ behavior: "smooth" }));
   }
+
+  // ---- 발주 수정 모드 (?edit=발주번호) ----
+  // 확인 전 발주는 바로 고쳐지고, 확인 완료된 발주는 '수정 요청'으로 보내져요.
+  let editing = null;
+  function startEdit() {
+    const id = new URLSearchParams(location.search).get("edit");
+    if (!id) return;
+    let e = null;
+    try { e = JSON.parse(sessionStorage.getItem(EDIT_KEY) || "null"); } catch {}
+    if (!e || e.id !== id || !window.Session || window.Session.preview) {
+      history.replaceState(null, "", location.pathname);
+      return;
+    }
+    editing = e;
+    const form = $("#orderForm");
+    if (!e.loaded) {
+      // 처음 들어왔을 때만 그 발주의 상품·정보를 담아요 (새로고침하면 고르던 그대로)
+      const cart = {};
+      let gone = 0;
+      for (const g of e.groups || []) for (const l of g.lines || []) {
+        if (bySku.has(l.sku) && l.qty > 0) cart[l.sku] = Math.min(MAX_QTY, (cart[l.sku] || 0) + Number(l.qty)); else gone++;
+      }
+      state.cart = cart; saveCart();
+      for (const k of ["person", "phone", "address", "date", "memo"]) if (form.elements[k]) form.elements[k].value = (e.customer || {})[k] || "";
+      e.loaded = true;
+      try { sessionStorage.setItem(EDIT_KEY, JSON.stringify(e)); } catch {}
+      if (gone) setTimeout(() => toast(`판매가 끝난 상품 ${gone}종은 빠졌어요`), 600);
+    }
+    const req = e.status !== "new";
+    $("#editText").innerHTML = req
+      ? `<b>발주번호 ${esc(e.id)} 수정 요청</b><br>이미 확인된 발주예요. 상품을 고친 뒤 보내면 삼묘상점이 확인하고 반영해요.`
+      : `<b>발주번호 ${esc(e.id)} 수정 중</b><br>아직 확인 전이라 보내는 즉시 발주가 바뀌어요.`;
+    $("#editBar").hidden = false;
+    $("#saveDraft").hidden = true;
+    $("#draftNote").hidden = true;
+    $("#orderForm button[type=submit]").textContent = req ? "수정 요청서 만들기" : "수정한 주문서 만들기";
+    $("#placeOrder").textContent = req ? "수정 요청 보내기" : "수정 저장하기";
+    $("#reviewHint").innerHTML = `내용을 확인한 뒤 <b>${req ? "수정 요청 보내기" : "수정 저장하기"}</b>를 눌러 주세요.`;
+    renderList(); renderCart();
+  }
+  function endEdit() {
+    editing = null;
+    try { sessionStorage.removeItem(EDIT_KEY); } catch {}
+    history.replaceState(null, "", location.pathname);
+    state.cart = {}; saveCart(); renderList(); renderCart();
+    $("#editBar").hidden = true;
+    $("#saveDraft").hidden = false;
+    $("#draftNote").hidden = false;
+    $("#orderForm button[type=submit]").textContent = "주문서 만들기";
+    $("#placeOrder").textContent = "발주하기";
+    $("#reviewHint").innerHTML = "내용을 확인한 뒤 <b>발주하기</b>를 눌러 주세요. 복사하거나 엑셀 파일로 저장해 보관할 수도 있어요.";
+  }
+  $("#cancelEdit").addEventListener("click", () => {
+    if (!confirm("수정을 그만둘까요? 고친 내용은 저장되지 않아요.")) return;
+    const id = editing && editing.id;
+    endEdit();
+    location.href = id ? `orders.html#${encodeURIComponent(id)}` : "orders.html";
+  });
 
   // ---- 임시 저장 불러오기 ----
   const DRAFT_HINT = $("#draftNote").innerHTML;
@@ -415,5 +489,6 @@
   $("#updatedAt").textContent = window.PRODUCTS_UPDATED_AT || "-";
   $("#amountLabel").textContent = RATE < 1 ? "총 합계 (사입가)" : "총 합계";
   renderChips(); renderList(); renderCart(); bind();
-  restoreDraft();
+  startEdit();
+  if (!editing) restoreDraft();
 })();

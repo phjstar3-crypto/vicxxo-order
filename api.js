@@ -43,6 +43,8 @@
     async submitOrder(order) { return (await partner("order", { order })).order; },
     /** 내 발주만 */
     async myOrders() { return (await partner("myOrders", {})).orders; },
+    /** 발주 고치기 → { mode: "edited"(바로 수정) | "requested"(수정 요청), order } */
+    async editOrder(id, order) { const r = await partner("editOrder", { id, order }); return { mode: r.mode, order: r.order }; },
     /** 고르던 상품 임시 저장 → 저장 시각 */
     async saveDraft(draft) { return (await partner("saveDraft", { draft })).savedAt; },
     /** 임시 저장한 내용 (없으면 null) */
@@ -53,6 +55,8 @@
     async adminOrders(key) { return (await call("adminOrders", { key })).orders; },
     /** status = "new" | "confirmed" | "shipped" */
     async setStatus(id, status, key) { return (await call("status", { id, status, key })).order; },
+    /** 수정 요청 반영(accept=true) / 거절 */
+    async resolveRequest(id, accept, key) { return (await call("resolveRequest", { id, accept, key })).order; },
     async accounts(key) { return (await call("accounts", { key })).accounts; },
     /** status = "pending" | "approved" | "stopped" */
     async setAccount(id, status, key) { return (await call("setAccount", { id, status, key })).account; },

@@ -8,9 +8,11 @@
  *  - logout   : 로그아웃
  *  - order    : 발주하기 ('발주 기록' 시트에 한 줄, 발주번호 발급)
  *  - myOrders : 내 발주만 조회
+ *  - editOrder: 확인 전이면 바로 수정, 확인 완료면 '수정 요청'으로 저장 (발송 완료는 불가)
  *  - saveDraft / getDraft : 고르던 상품 임시 저장 · 불러오기 (발주하면 지워져요)
  * 관리자 (ADMIN_KEY 필요)
  *  - auth, adminOrders, adminData(주문 화면 미리보기), status(확인 전/확인 완료/발송 완료), accounts, setAccount(승인/정지), resetPassword
+ *  - resolveRequest : 거래처의 수정 요청 반영 / 거절
  *
  * 스크립트 속성(프로젝트 설정 → 스크립트 속성)
  *  - ADMIN_KEY : 관리자 화면 비밀번호
@@ -20,8 +22,8 @@
 
 const ORDER_SHEET = '발주 기록';
 const ACC_SHEET = '거래처';
-const HEADERS = ['발주번호', '발주일시', '상태', '업체명', '담당자', '연락처', '품목 수', '총 수량', '사입가 합계', '처리일시', '주문 데이터 (수정하지 마세요)', '거래처 아이디'];
-const COL = { id: 1, at: 2, status: 3, company: 4, person: 5, phone: 6, kinds: 7, qty: 8, amount: 9, confirmedAt: 10, json: 11, account: 12 };
+const HEADERS = ['발주번호', '발주일시', '상태', '업체명', '담당자', '연락처', '품목 수', '총 수량', '사입가 합계', '처리일시', '주문 데이터 (수정하지 마세요)', '거래처 아이디', '수정'];
+const COL = { id: 1, at: 2, status: 3, company: 4, person: 5, phone: 6, kinds: 7, qty: 8, amount: 9, confirmedAt: 10, json: 11, account: 12, edit: 13 };
 const STATUS_LABEL = { new: '확인 전', confirmed: '확인 완료', shipped: '발송 완료' };
 const ACC_HEADERS = ['아이디', '업체명', '담당자', '연락처', '상태', '가입일시', '승인일시', '메모', '(비밀번호 확인용 1)', '(비밀번호 확인용 2)'];
 const AC = { id: 1, company: 2, person: 3, phone: 4, status: 5, at: 6, approvedAt: 7, memo: 8, salt: 9, hash: 10 };
@@ -42,6 +44,7 @@ function doPost(e) {
       case 'logout':   PropertiesService.getScriptProperties().deleteProperty('tok:' + String(req.token || '')); return json_({ ok: true });
       case 'order':    return json_({ ok: true, order: saveOrder_(session_(req.token), req.order) });
       case 'myOrders': { const a = session_(req.token); return json_({ ok: true, orders: listOrders_().filter(function (o) { return o.accountId === a.id; }) }); }
+      case 'editOrder': return json_(Object.assign({ ok: true }, editOrder_(session_(req.token), req.id, req.order)));
       case 'saveDraft': return json_({ ok: true, savedAt: saveDraft_(session_(req.token), req.draft) });
       case 'getDraft':  return json_({ ok: true, draft: getDraft_(session_(req.token)) });
 
@@ -49,6 +52,7 @@ function doPost(e) {
       case 'adminOrders':   auth_(req.key); return json_({ ok: true, orders: listOrders_() });
       case 'adminData':     auth_(req.key); return json_({ ok: true, dataKey: dataKey_() });   // 관리자 미리보기용 상품 열쇠
       case 'status':        auth_(req.key); return json_({ ok: true, order: setStatus_(req.id, req.status) });
+      case 'resolveRequest': auth_(req.key); return json_({ ok: true, order: resolveRequest_(req.id, !!req.accept) });
       case 'accounts':      auth_(req.key); return json_({ ok: true, accounts: accRows_().map(function (r) { return pub_(acc_(r)); }) });
       case 'setAccount':    auth_(req.key); return json_({ ok: true, account: setAccount_(req.id, req.status) });
       case 'resetPassword': auth_(req.key); return json_({ ok: true, password: resetPassword_(req.id) });
@@ -237,6 +241,11 @@ function sheet_() {
     sh.getRange('J:J').setNumberFormat('yyyy-mm-dd hh:mm');
     sh.getRange('I:I').setNumberFormat('#,##0"원"');
   }
+  // 예전에 만든 시트에도 '수정' 열 머리글을 붙여요
+  if (!sh.getRange(1, COL.edit).getValue()) {
+    sh.getRange(1, COL.edit).setValue(HEADERS[COL.edit - 1])
+      .setFontWeight('bold').setBackground('#1E4D76').setFontColor('#FFFFFF');
+  }
   return sh;
 }
 
@@ -362,4 +371,82 @@ function setStatus_(id, status) {
   r.values[COL.status - 1] = STATUS_LABEL[status];
   r.values[COL.confirmedAt - 1] = at;
   return toOrder_(r);
+}
+
+// ---------- 수정 · 수정 요청 ----------
+function findRow_(id) {
+  return rows_().filter(function (x) { return String(x.values[COL.id - 1]) === String(id); })[0];
+}
+
+// 발주 내용(상품 · 주문 정보 · 합계)만 바꾼 새 주문
+function withContent_(o, src, company) {
+  return Object.assign({}, o, {
+    groups: src.groups, totals: src.totals, rate: src.rate || o.rate,
+    customer: Object.assign({}, src.customer, { company: company }),
+  });
+}
+
+function writeOrder_(sh, r, o, editNote) {
+  const json = JSON.stringify(o);
+  if (json.length > 49000) throw new Error('주문 내용이 너무 길어요. 나눠서 발주해 주세요');
+  const t = o.totals || {}, c = o.customer || {};
+  sh.getRange(r.row, COL.person, 1, 6).setValues([[text_(c.person), text_(c.phone), Number(t.kinds) || 0, Number(t.qty) || 0, Number(t.amount) || 0, r.values[COL.confirmedAt - 1]]]);
+  sh.getRange(r.row, COL.json).setValue(text_(json));
+  sh.getRange(r.row, COL.edit).setValue(editNote);
+  SpreadsheetApp.flush();
+  r.values[COL.json - 1] = json;
+  r.values[COL.edit - 1] = editNote;
+  return toOrder_(r);
+}
+
+function stamp_(d) { return Utilities.formatDate(d, TZ, 'MM/dd HH:mm'); }
+
+/** 거래처가 발주를 고쳐요: 확인 전 → 바로 수정 / 확인 완료 → 수정 요청 */
+function editOrder_(acc, id, order) {
+  checkOrder_(order);
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const sh = sheet_(), r = findRow_(id);
+    const cur = r && toOrder_(r);
+    if (!cur || cur.accountId !== acc.id) throw new Error('발주를 찾지 못했어요');
+    if (cur.status === 'shipped') throw new Error('이미 발송된 발주는 고칠 수 없어요. 삼묘상점에 문의해 주세요');
+    const now = new Date();
+    if (cur.status === 'new') {
+      const o = withContent_(cur, order, acc.company);
+      o.editedAt = now.toISOString();
+      o.editCount = (Number(cur.editCount) || 0) + 1;
+      delete o.request;
+      return { mode: 'edited', order: writeOrder_(sh, r, o, '수정됨 ' + stamp_(now)) };
+    }
+    const o = Object.assign({}, cur, {
+      request: { at: now.toISOString(), groups: order.groups, totals: order.totals, rate: order.rate, customer: Object.assign({}, order.customer, { company: acc.company }) },
+    });
+    delete o.requestResult;
+    return { mode: 'requested', order: writeOrder_(sh, r, o, '수정 요청 ' + stamp_(now)) };
+  } finally { lock.releaseLock(); }
+}
+
+/** 관리자: 수정 요청 반영(accept) / 거절 */
+function resolveRequest_(id, accept) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const sh = sheet_(), r = findRow_(id);
+    const cur = r && toOrder_(r);
+    if (!cur) throw new Error('발주를 찾지 못했어요');
+    if (!cur.request) throw new Error('수정 요청이 없어요');
+    const now = new Date();
+    let o;
+    if (accept) {
+      o = withContent_(cur, cur.request, cur.customer.company);
+      o.editedAt = now.toISOString();
+      o.editCount = (Number(cur.editCount) || 0) + 1;
+    } else {
+      o = Object.assign({}, cur);
+    }
+    o.requestResult = { result: accept ? 'accepted' : 'rejected', at: now.toISOString(), requestedAt: cur.request.at };
+    delete o.request;
+    return writeOrder_(sh, r, o, (accept ? '요청 반영 ' : '요청 거절 ') + stamp_(now));
+  } finally { lock.releaseLock(); }
 }

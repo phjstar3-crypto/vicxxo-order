@@ -38,6 +38,10 @@
         <h2>주문 목록</h2>
         <button id="clearCart" class="link" type="button">전체 비우기</button>
       </div>
+      <div id="editBar" class="edit-bar" hidden>
+        <p id="editText"></p>
+        <button id="cancelEdit" type="button" class="link">수정 그만두기</button>
+      </div>
       <div id="cartItems" class="cart-items"></div>
       <div class="totals">
         <div><span>품목 / 수량</span><strong id="totalLines">0종 / 0개</strong></div>
@@ -69,7 +73,7 @@
     <button id="closeDialog" type="button" class="dialog-x" aria-label="닫기">✕</button>
     <div id="orderReview">
       <h2>주문서</h2>
-      <p class="muted">내용을 확인한 뒤 <b>발주하기</b>를 눌러 주세요. 복사하거나 엑셀 파일로 저장해 보관할 수도 있어요.</p>
+      <p class="muted" id="reviewHint">내용을 확인한 뒤 <b>발주하기</b>를 눌러 주세요. 복사하거나 엑셀 파일로 저장해 보관할 수도 있어요.</p>
       <pre id="orderText"></pre>
       <div class="actions three">
         <button id="copyOrder" type="button">주문서 복사</button>
@@ -81,7 +85,7 @@
       <div class="done-icon" aria-hidden="true">
         <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5 10 17.5 19 7.5"/></svg>
       </div>
-      <h2>발주가 접수됐어요</h2>
+      <h2 id="doneTitle">발주가 접수됐어요</h2>
       <p id="doneText" class="done-text"></p>
       <p class="muted">삼묘상점에서 확인한 뒤 연락드릴게요.</p>
       <div class="actions">

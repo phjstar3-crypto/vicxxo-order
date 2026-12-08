@@ -355,3 +355,7 @@ pre {
 .draft-actions #saveDraft { flex: 0 0 auto; min-width: 110px; }
 .draft-note { margin: 10px 2px 0; font-size: 12px; line-height: 1.6; color: var(--muted); }
 .draft-note b { color: var(--text); font-weight: 600; }
+.edit-bar { display: flex; align-items: flex-start; gap: 10px; margin: 10px 0 4px; padding: 12px 14px; border-radius: 14px; background: #fff8e6; color: #5c4300; font-size: 13px; line-height: 1.55; }
+.edit-bar p { margin: 0; flex: 1; }
+.edit-bar b { color: #3d2c00; }
+.edit-bar .link { flex: none; color: #8a6100; font-size: 13px; }

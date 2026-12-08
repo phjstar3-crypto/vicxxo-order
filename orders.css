@@ -198,6 +198,36 @@ button.ghost { height: 40px; padding: 0 16px; border-radius: 12px; font-size: 14
 .temp-pw { margin: 4px 0; font-size: 28px; font-weight: 800; letter-spacing: .08em; text-align: center; background: var(--fill); border-radius: 14px; padding: 14px; font-variant-numeric: tabular-nums; }
 
 
+/* 주문서 · 수정 요청 상품 사진 */
+.doc-nm { display: flex; align-items: center; gap: 10px; }
+.doc-thumb { flex: none; width: 32px; height: 32px; border-radius: 6px; object-fit: cover; background: var(--fill); border: 1px solid #eef0f3; }
+@media print { .doc-thumb { width: 26px; height: 26px; border-radius: 4px; } .doc-table td { padding-top: 6px; padding-bottom: 6px; } }
+
+/* 수정하기 · 수정 요청 */
+.toolbar .tools button.edit { background: #e9f0f7; color: #1e4d76; }
+.toolbar .tools button.edit:hover { background: #dbe7f2; }
+.req-box { margin: -6px 0 22px; padding: 16px 18px; border-radius: 16px; background: #fff8e6; color: #5c4300; font-size: 14px; }
+.req-box.done { background: #e8f7ef; color: #0d6b40; }
+.req-box.no { background: var(--fill); color: var(--sub); }
+.req-box h4 { margin: 0 0 8px; font-size: 15px; }
+.req-box h4 small { font-weight: 500; color: inherit; opacity: .75; margin-left: 6px; }
+.req-box p { margin: 0; line-height: 1.6; }
+.req-acts { display: flex; gap: 8px; justify-content: flex-end; margin-top: 12px; }
+.req-acts button { flex: none; width: auto; height: 40px; padding: 0 16px; border-radius: 12px; font-size: 14px; }
+.chg-list, .chg-info { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.chg-info { margin-top: 8px; font-size: 13px; }
+.chg-info span { display: inline-block; min-width: 72px; opacity: .7; }
+.chg-list li { display: flex; align-items: center; gap: 10px; background: rgba(255,255,255,.7); border-radius: 10px; padding: 6px 10px; }
+.chg { flex: none; font-size: 11px; font-weight: 700; padding: 2px 7px; border-radius: 6px; }
+.chg.add { background: #e8f7ef; color: #13a05f; }
+.chg.rm { background: var(--accent-soft); color: var(--accent); }
+.chg.qty { background: #e9f0f7; color: #1e4d76; }
+.chg-nm { flex: 1; min-width: 0; color: var(--text); }
+.chg-q { white-space: nowrap; color: var(--text); font-variant-numeric: tabular-nums; }
+.chg-total { margin-top: 10px !important; text-align: right; font-size: 13px; }
+.dot.req { background: #e0a100; }
+.amt small.req { color: #b07d00; font-weight: 700; }
+
 @media (max-width: 700px) {
   .acc-row { flex-direction: column; align-items: stretch; }
   .acc-act button { flex: 1; }

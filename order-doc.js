@@ -64,6 +64,45 @@
     return out.join("\n");
   }
 
+  // 상품 작은 사진 (images/<SKU>.jpg). 사진이 없으면 빈 칸으로 둬요.
+  function thumb(sku) {
+    if (!/^SKU-[A-Z0-9]{8}$/i.test(String(sku || ""))) return `<span class="doc-thumb"></span>`;
+    const v = window.PRODUCT_IMAGES_VERSION ? `?v=${window.PRODUCT_IMAGES_VERSION}` : "";
+    return `<img class="doc-thumb" src="images/${esc(sku)}.jpg${v}" alt="" loading="lazy" onerror="this.style.visibility='hidden'">`;
+  }
+
+  // ---------- 수정 요청: 지금 발주(a)와 요청한 내용(b) 비교 ----------
+  function diff(a, b) {
+    const flat = (o) => {
+      const m = new Map();
+      for (const g of o.groups || []) for (const l of g.lines || []) m.set(l.sku, l);
+      return m;
+    };
+    const A = flat(a), B = flat(b), items = [];
+    for (const [sku, l] of B) {
+      const old = A.get(sku);
+      if (!old) items.push({ type: "add", sku, name: l.name, to: l.qty });
+      else if (old.qty !== l.qty) items.push({ type: "qty", sku, name: l.name, from: old.qty, to: l.qty });
+    }
+    for (const [sku, l] of A) if (!B.has(sku)) items.push({ type: "remove", sku, name: l.name, from: l.qty });
+    const info = [["담당자", "person"], ["연락처", "phone"], ["배송지", "address"], ["희망 출고일", "date"], ["요청사항", "memo"]]
+      .filter(([, k]) => String((a.customer || {})[k] || "") !== String((b.customer || {})[k] || ""))
+      .map(([label, k]) => ({ label, from: (a.customer || {})[k] || "", to: (b.customer || {})[k] || "" }));
+    return { items, info, from: a.totals || {}, to: b.totals || {} };
+  }
+  function diffHtml(a, b) {
+    const d = diff(a, b);
+    const row = (it) => {
+      const tag = { add: ["추가", "add"], remove: ["빼기", "rm"], qty: ["수량", "qty"] }[it.type];
+      const q = it.type === "add" ? `${num(it.to)}개` : it.type === "remove" ? `<s>${num(it.from)}개</s>` : `${num(it.from)} → <b>${num(it.to)}</b>개`;
+      return `<li><span class="chg ${tag[1]}">${tag[0]}</span>${thumb(it.sku)}<span class="chg-nm">${esc(it.name)}</span><span class="chg-q">${q}</span></li>`;
+    };
+    return `${d.items.length ? `<ul class="chg-list">${d.items.map(row).join("")}</ul>` : ""}
+      ${d.info.length ? `<ul class="chg-info">${d.info.map((x) => `<li><span>${esc(x.label)}</span>${esc(x.from || "-")} → <b>${esc(x.to || "-")}</b></li>`).join("")}</ul>` : ""}
+      ${!d.items.length && !d.info.length ? `<p class="muted-sm">바뀐 내용이 없어요</p>` : ""}
+      <p class="chg-total">총 ${num(d.from.qty)}개 · ${won(d.from.amount)} → <b>${num(d.to.qty)}개 · ${won(d.to.amount)}</b></p>`;
+  }
+
   // ---------- 화면 · 인쇄용 HTML ----------
   function html(o) {
     const c = o.customer, t = o.totals;
@@ -71,7 +110,7 @@
       ["업체명", c.company], ["담당자", c.person], ["연락처", c.phone],
       ["배송지", c.address], ["희망 출고일", c.date], ["요청사항", c.memo],
     ].filter(([, v]) => v);
-    const meta = [o.id && `발주번호 ${o.id}`, `주문일시 ${whenLabel(o.createdAt)}`].filter(Boolean).join("  ·  ");
+    const meta = [o.id && `발주번호 ${o.id}`, `주문일시 ${whenLabel(o.createdAt)}`, o.editedAt && `수정 ${whenLabel(o.editedAt)}`].filter(Boolean).join("  ·  ");
     let no = 0;
     return `<article class="doc">
       <header class="doc-head">
@@ -93,7 +132,7 @@
         ${o.groups.map((g) => `<tbody>
           <tr class="cat"><td colspan="7">${esc(g.category)}<span>${g.lines.length}종</span></td></tr>
           ${g.lines.map((l) => `<tr>
-            <td class="no">${++no}</td><td class="sku">${esc(l.sku)}</td><td class="nm">${esc(l.name)}</td>
+            <td class="no">${++no}</td><td class="sku">${esc(l.sku)}</td><td class="nm"><div class="doc-nm">${thumb(l.sku)}<span>${esc(l.name)}</span></div></td>
             <td class="r">${l.retail ? num(l.retail) : "문의"}</td><td class="w">${l.price ? num(l.price) : "문의"}</td>
             <td class="q">${num(l.qty)}</td><td class="a">${l.price ? num(l.amount) : "문의"}</td></tr>`).join("")}
           <tr class="sub"><td colspan="5">${esc(g.category)} 소계</td><td class="q">${num(g.qty)}</td><td class="a">${num(g.amount)}</td></tr>
@@ -210,5 +249,5 @@
     };
   }
 
-  window.OrderDoc = { text, html, sheetSpec, fileBase, dateKey, dateLabel, timeLabel, whenLabel, won, num, esc, kst };
+  window.OrderDoc = { text, html, diff, diffHtml, sheetSpec, fileBase, dateKey, dateLabel, timeLabel, whenLabel, won, num, esc, kst };
 })();

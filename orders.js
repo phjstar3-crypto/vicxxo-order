@@ -16,7 +16,9 @@
   if (ADMIN) try { state.key = sessionStorage.getItem(KEY_STORE) || ""; localStorage.removeItem(KEY_STORE); } catch {}
   const STATUS_TEXT = { new: "접수됨 · 확인 전", confirmed: "확인 완료", shipped: "발송 완료" };
   const ROW_TEXT = { new: "확인 전", confirmed: "확인 완료", shipped: "발송 완료" };
-  const rowCls = (o) => ({ confirmed: "ok", shipped: "ship" })[o.status] || "new";
+  const rowCls = (o) => (o.request ? "req" : ({ confirmed: "ok", shipped: "ship" })[o.status] || "new");
+  const rowText = (o) => (o.request ? "수정 요청" : ROW_TEXT[o.status] || ROW_TEXT.new);
+  const EDIT_KEY = "samyo-edit";
 
   function toast(msg) {
     const t = $("#toast");
@@ -45,7 +47,8 @@
   function filtered() {
     const q = state.q.trim().toLowerCase();
     return state.orders.filter((o) =>
-      (state.filter === "all" || (o.status || "new") === state.filter) &&
+      // '확인 전'에는 수정 요청이 온 발주도 함께 보여요
+      (state.filter === "all" || (o.status || "new") === state.filter || (state.filter === "new" && o.request)) &&
       (!q || [o.id, o.customer.company, o.customer.person, o.customer.phone].join(" ").toLowerCase().includes(q))
     );
   }
@@ -56,7 +59,8 @@
       const today = D.dateKey(new Date().toISOString());
       const fresh = st("new");
       $("#statToday").textContent = `${state.orders.filter((o) => D.dateKey(o.createdAt) === today).length}건`;
-      $("#statNew").textContent = `${fresh.length}건`;
+      const reqs = state.orders.filter((o) => o.request).length;
+      $("#statNew").textContent = `${fresh.length}건${reqs ? ` +요청 ${reqs}` : ""}`;
       $("#statAmount").textContent = won(fresh.reduce((a, o) => a + (o.totals.amount || 0), 0));
     } else {
       $("#statAll").textContent = `${state.orders.length}건`;
@@ -84,7 +88,7 @@
             <button type="button" class="row${state.sel === o.id ? " on" : ""}" data-id="${esc(o.id)}">
               <span class="dot ${rowCls(o)}" aria-hidden="true"></span>
               <span class="who"><b>${esc(ADMIN ? o.customer.company : o.id)}</b><small>${D.timeLabel(o.createdAt)}${ADMIN ? ` · ${esc(o.id)}` : ""} · ${o.totals.kinds}종 ${num(o.totals.qty)}개</small></span>
-              <span class="amt"><b>${won(o.totals.amount)}</b><small class="${rowCls(o)}">${ROW_TEXT[o.status] || ROW_TEXT.new}</small></span>
+              <span class="amt"><b>${won(o.totals.amount)}</b><small class="${rowCls(o)}">${rowText(o)}</small></span>
             </button>`).join("")}
         </section>`).join("")
       : `<p class="list-empty">${state.orders.length ? "조건에 맞는 발주가 없어요" : "아직 보낸 발주가 없어요"}</p>`;
@@ -113,8 +117,48 @@
       t.className = st === "confirmed" ? "" : "confirm";
       $("#shipBtn").hidden = shipped;
       $("#shipDone").hidden = !shipped;
+    } else {
+      const e = $("#editBtn");
+      e.hidden = shipped;
+      e.textContent = st === "new" ? "수정하기" : o.request ? "수정 요청 다시 하기" : "수정 요청하기";
     }
+    renderRequest(o);
     $("#doc").innerHTML = D.html(o);
+  }
+
+  // 수정 요청 상자: 요청 중이면 바뀐 내용, 처리됐으면 결과
+  function renderRequest(o) {
+    const box = $("#reqBox");
+    if (!box) return;
+    const r = o.request, res = o.requestResult;
+    box.className = "req-box no-print";
+    if (r) {
+      box.innerHTML = `<h4>${ADMIN ? "거래처가 수정을 요청했어요" : "수정 요청을 보냈어요"}<small>${esc(D.whenLabel(r.at))}</small></h4>
+        ${ADMIN ? "" : `<p>삼묘상점이 확인하고 반영하면 아래 주문서가 바뀌어요.</p>`}
+        <div style="margin-top:10px">${D.diffHtml(o, r)}</div>
+        ${ADMIN ? `<div class="req-acts"><button type="button" id="reqNo">거절하기</button><button type="button" id="reqOk" class="primary">요청대로 반영하기</button></div>` : ""}`;
+    } else if (res) {
+      const ok = res.result === "accepted";
+      box.classList.add(ok ? "done" : "no");
+      box.innerHTML = `<p><b>${ok ? "수정 요청이 반영됐어요" : "수정 요청이 반영되지 않았어요"}</b> · ${esc(D.whenLabel(res.at))}${ok || ADMIN ? "" : "<br>자세한 내용은 삼묘상점에 문의해 주세요."}</p>`;
+    }
+    box.hidden = !r && !res;
+  }
+
+  async function resolveRequest(accept, btn) {
+    const o = state.orders.find((x) => x.id === state.sel); if (!o || !o.request) return;
+    if (!confirm(accept ? "요청한 내용으로 발주를 바꿀까요?" : "수정 요청을 거절할까요?")) return;
+    btn.disabled = true;
+    try {
+      const saved = await API.resolveRequest(o.id, accept, state.key);
+      Object.keys(o).forEach((k) => delete o[k]);
+      Object.assign(o, saved);
+      render();
+      toast(accept ? "요청한 내용으로 바꿨어요" : "수정 요청을 거절했어요");
+    } catch (err) {
+      if (/관리자 키/.test(err.message)) { logout(true); openGate(err.message); }
+      else toast(err.message);
+    } finally { btn.disabled = false; }
   }
 
   function renderAdmin() {
@@ -196,6 +240,19 @@
       if (/관리자 키/.test(err.message)) { logout(true); openGate(err.message); }
       else toast(err.message);
     } finally { btn.disabled = false; }
+  });
+
+  on("#reqBox", "click", (e) => {
+    const b = e.target.closest("#reqOk, #reqNo"); if (b) resolveRequest(b.id === "reqOk", b);
+  });
+
+  // ---- 수정하기 · 수정 요청하기 (거래처) → 주문 화면에서 상품을 다시 골라요 ----
+  on("#editBtn", "click", () => {
+    const o = state.orders.find((x) => x.id === state.sel); if (!o || o.status === "shipped") return;
+    // 이미 보낸 수정 요청이 있으면 그 내용에서 이어서 고쳐요
+    const base = o.request ? Object.assign({}, o, o.request) : o;
+    try { sessionStorage.setItem(EDIT_KEY, JSON.stringify({ id: o.id, status: o.status, groups: base.groups, customer: base.customer })); } catch {}
+    location.href = `./?edit=${encodeURIComponent(o.id)}`;
   });
 
   // ---- 발송 완료 · 출고 반영 (관리자) ----
