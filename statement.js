@@ -100,14 +100,77 @@
       el.value = (v[g] || {})[k] || "";
     }
     $("#stmtRecvFor").textContent = recvKey ? `${recvKey} 업체용으로 기억해요` : "";
+    renderBook();
   }
+
+  // ---- 공급받는자 주소록: 상호별로 저장해 두고, 상호를 넣으면 다시 불러와요 ----
+  const BOOK = "samyo-stmt-recvbook";
+  const R_FIELDS = ["biz", "name", "ceo", "addr", "tel", "person"];
+  const pickR = (v) => Object.fromEntries(R_FIELDS.map((k) => [k, String((v || {})[k] || "")]));
+  function book() {
+    const b = load(BOOK, null);
+    if (b) return b;
+    // 처음: 예전에 업체별로 써 둔 공급받는자 정보를 주소록으로 옮겨요
+    const seed = {};
+    for (const v of Object.values(load(KEY.r, {}))) {
+      const n = String((v || {}).name || "").trim();
+      if (n) seed[n] = pickR(Object.assign({}, v, { name: n }));
+    }
+    save(BOOK, seed);
+    return seed;
+  }
+  function remember() {
+    const r = info().r, n = String(r.name || "").trim();
+    if (!n || !recvKey) return;
+    const b = book();
+    b[n] = pickR(Object.assign({}, r, { name: n }));
+    save(BOOK, b);
+    renderBook();
+  }
+  function recall(name) {
+    const e = book()[name];
+    if (!e) return false;
+    const all = load(KEY.r, {});
+    all[recvKey] = Object.assign({}, e);
+    save(KEY.r, all);
+    fillForm(); draw();
+    toast(`저장해 둔 '${name}' 정보를 불러왔어요`);
+    return true;
+  }
+  function renderBook() {
+    const names = Object.keys(book()).sort((a, b) => a.localeCompare(b, "ko"));
+    const dl = $("#stmtRecvList");
+    if (dl) dl.innerHTML = names.map((n) => `<option value="${esc(n)}"></option>`).join("");
+    const box = $("#stmtRecvBook");
+    if (!box) return;
+    box.hidden = !names.length;
+    const cur = String(info().r.name || "").trim();
+    box.innerHTML = names.length
+      ? `<span class="lbl">저장한 업체</span>${names.map((n) => `<span class="chip${n === cur ? " on" : ""}"><button type="button" data-recall="${esc(n)}">${esc(n)}</button><button type="button" class="x" data-forget="${esc(n)}" aria-label="${esc(n)} 지우기">×</button></span>`).join("")}`
+      : "";
+  }
+
   function onInput(e) {
     const el = e.target.closest("[data-k]"); if (!el) return;
     const [g, k] = el.dataset.k.split(".");
     if (g === "s") { const s = supplier(); s[k] = el.value; save(KEY.s, s); }
-    else if (g === "r") { const all = load(KEY.r, {}); all[recvKey] = Object.assign({}, all[recvKey], { [k]: el.value }); save(KEY.r, all); }
+    else if (g === "r") {
+      // 상호 칸에서 저장한 업체를 골랐으면(목록 선택) 나머지 칸을 채워요
+      if (k === "name" && !(e instanceof InputEvent && e.inputType !== "insertReplacementText") && book()[el.value.trim()]) { recall(el.value.trim()); return; }
+      const all = load(KEY.r, {}); all[recvKey] = Object.assign({}, all[recvKey], { [k]: el.value }); save(KEY.r, all);
+    }
     else { doc[k] = el.value; if (k === "note") save(KEY.note, el.value); }
     draw();
+  }
+  // 칸을 다 쓰고 나가면(change) 주소록에 저장. 상호를 다 쳤는데 저장한 업체면 불러오기
+  function onChange(e) {
+    const el = e.target.closest("[data-k]"); if (!el || !el.dataset.k.startsWith("r.")) return;
+    const n = el.value.trim();
+    if (el.dataset.k === "r.name" && book()[n]) {
+      const cur = pickR(info().r), saved = book()[n];
+      if (R_FIELDS.some((k) => k !== "name" && cur[k] !== saved[k])) { recall(n); return; }
+    }
+    remember();
   }
 
   // ---- 화면 ----
@@ -209,6 +272,15 @@
   });
   on("#stmtBack", "click", () => { state.pick = new Set(state.stmt || []); state.stmt = null; render(); });
   on("#stmtForm", "input", onInput);
+  on("#stmtForm", "change", onChange);
+  on("#stmtRecvBook", "click", (e) => {
+    const r = e.target.closest("[data-recall]");
+    if (r) { recall(r.dataset.recall); return; }
+    const f = e.target.closest("[data-forget]");
+    if (f && confirm(`저장한 '${f.dataset.forget}' 정보를 목록에서 지울까요? (지금 명세서 내용은 그대로예요)`)) {
+      const b = book(); delete b[f.dataset.forget]; save(BOOK, b); renderBook();
+    }
+  });
 
   const fileBase = () => `거래명세서_${(recvKey || "업체").replace(/[\\/:*?"<>|]/g, "")}_${(doc.date || todayKey()).replace(/-/g, "")}`;
   on("#stmtPrint", "click", () => {

@@ -462,3 +462,13 @@ button.ghost { height: 40px; padding: 0 16px; border-radius: 12px; font-size: 14
 /* 품목마다 사입가 비율이 다른 발주: 사입가 아래 작은 % */
 .doc-table td.w small.lr { display: block; font-size: 10px; font-weight: 700; color: #b92f38; line-height: 1.2; }
 
+
+/* 거래명세서: 저장한 공급받는자 (상호별) */
+.stmt-book { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 2px; }
+.stmt-book .lbl { font-size: 12px; color: var(--muted); margin-right: 2px; }
+.stmt-book .chip { display: inline-flex; align-items: center; border-radius: 999px; background: #e9f0f6; color: #1e4d76; overflow: hidden; }
+.stmt-book .chip.on { background: #1e4d76; color: #fff; }
+.stmt-book .chip button { height: auto; border: 0; background: none; color: inherit; font: inherit; font-size: 12.5px; font-weight: 600; padding: 5px 4px 5px 11px; cursor: pointer; border-radius: 0; flex: none; }
+.stmt-book .chip button:hover { background: none; text-decoration: underline; }
+.stmt-book .chip button.x { padding: 5px 9px 5px 4px; font-weight: 400; opacity: .6; }
+.stmt-book .chip button.x:hover { opacity: 1; text-decoration: none; }

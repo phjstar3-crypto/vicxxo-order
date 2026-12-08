@@ -6,8 +6,8 @@
   <meta name="robots" content="noindex" />
   <title>삼묘상점 관리자</title>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" />
-  <link rel="stylesheet" href="style.css?v=20261208k" />
-  <link rel="stylesheet" href="orders.css?v=20261208k" />
+  <link rel="stylesheet" href="style.css?v=20261208l" />
+  <link rel="stylesheet" href="orders.css?v=20261208l" />
 </head>
 <body class="admin-page" data-mode="admin">
   <header class="topbar no-print">
@@ -165,8 +165,10 @@
             </fieldset>
             <fieldset>
               <legend>공급받는자 <small id="stmtRecvFor"></small></legend>
+              <div id="stmtRecvBook" class="stmt-book" hidden></div>
               <label>사업자번호<input data-k="r.biz" placeholder="000-00-00000" /></label>
-              <label>상호<input data-k="r.name" /></label>
+              <label>상호<input data-k="r.name" list="stmtRecvList" autocomplete="off" placeholder="상호를 넣으면 저장한 정보를 불러와요" /></label>
+              <datalist id="stmtRecvList"></datalist>
               <label>대표<input data-k="r.ceo" /></label>
               <label class="stmt-addr">주소<textarea data-k="r.addr" rows="2" placeholder="길면 Enter로 줄을 바꿔 쓰세요"></textarea></label>
               <label>TEL<input data-k="r.tel" /></label>
@@ -201,11 +203,11 @@
   <div id="toast" class="toast no-print" role="status" aria-live="polite"></div>
 
   <script src="config.js"></script>
-  <script src="order-doc.js?v=20261208k"></script>
-  <script src="excel.js?v=20261208k"></script>
-  <script src="api.js?v=20261208k"></script>
-  <script src="orders.js?v=20261208k"></script>
-  <script src="admin.js?v=20261208k"></script>
-  <script src="statement.js?v=20261208k"></script>
+  <script src="order-doc.js?v=20261208l"></script>
+  <script src="excel.js?v=20261208l"></script>
+  <script src="api.js?v=20261208l"></script>
+  <script src="orders.js?v=20261208l"></script>
+  <script src="admin.js?v=20261208l"></script>
+  <script src="statement.js?v=20261208l"></script>
 </body>
 </html>
