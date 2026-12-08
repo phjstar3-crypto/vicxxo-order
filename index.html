@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>삼묘상점 굿즈 주문하기 (빅쏘갤러리 전용)</title>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" />
-  <link rel="stylesheet" href="style.css?v=20261208b" />
+  <link rel="stylesheet" href="style.css?v=20261208c" />
 </head>
 <body>
   <header class="topbar">
@@ -55,7 +55,13 @@
         <label>업체명 *<input name="company" required /></label>
         <label>담당자 *<input name="person" required /></label>
         <label>연락처 *<input name="phone" type="tel" required /></label>
-        <label>배송지<input name="address" /></label>
+        <label>배송지점<input name="address" /></label>
+        <fieldset class="kind-pick">
+          <legend>주문 내용</legend>
+          <label><input type="radio" name="kind" value="일반 발주" checked /><span>일반 발주</span></label>
+          <label><input type="radio" name="kind" value="오픈 물량" /><span>오픈 물량</span></label>
+        </fieldset>
+        <label id="openRow" hidden>오픈 지점명 *<input name="openBranch" maxlength="40" /></label>
         <label>희망 출고일<input name="date" type="date" /></label>
         <label>요청사항<textarea name="memo" rows="2"></textarea></label>
         <div class="actions draft-actions">
@@ -112,6 +118,6 @@
   <script src="data/new.js"></script>
   <!-- 로그인하면 아래 순서대로 불러와요 -->
   <!-- 파일을 고치면 v= 값을 바꿔 주세요. 그래야 브라우저가 예전 파일 대신 새 파일을 받아요 -->
-  <script src="gate.js?v=20261208b" data-next="order-doc.js?v=20261208b excel.js?v=20261208b api.js?v=20261208b app.js?v=20261208b"></script>
+  <script src="gate.js?v=20261208c" data-next="order-doc.js?v=20261208c excel.js?v=20261208c api.js?v=20261208c app.js?v=20261208c"></script>
 </body>
 </html>

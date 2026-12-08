@@ -243,6 +243,8 @@
       customer: {
         company: trim(f.company), person: trim(f.person), phone: trim(f.phone),
         address: trim(f.address), date: trim(f.date), memo: trim(f.memo),
+        kind: f.kind === "오픈 물량" ? "오픈 물량" : "일반 발주",
+        openBranch: f.kind === "오픈 물량" ? trim(f.openBranch) : "",
       },
       groups,
       totals: {
@@ -343,9 +345,12 @@
       if (!form.elements.phone.value) form.elements.phone.value = acc.phone || "";
     }
     form.addEventListener("input", () => {
-      const { company, person, phone, address } = Object.fromEntries(new FormData(form));
-      try { sessionStorage.setItem(FORM_KEY, JSON.stringify({ company, person, phone, address })); } catch {}
+      const { company, person, phone, address, kind, openBranch } = Object.fromEntries(new FormData(form));
+      try { sessionStorage.setItem(FORM_KEY, JSON.stringify({ company, person, phone, address, kind, openBranch })); } catch {}
     });
+    // 주문 내용: '오픈 물량'을 고르면 오픈 지점명 칸이 나와요 (꼭 적어야 해요)
+    form.addEventListener("change", (e) => { if (e.target.name === "kind") syncKind(true); });
+    syncKind();
 
     let current = null; // 주문서 창에 띄운 주문
     form.addEventListener("submit", (e) => {
@@ -407,9 +412,9 @@
     $("#saveDraft").addEventListener("click", async (ev) => {
       if (window.Session && window.Session.preview) { toast("관리자 미리보기에서는 임시 저장할 수 없어요"); return; }
       if (!Object.keys(state.cart).length) { toast("담은 상품이 없어요"); return; }
-      const { person, phone, address, date, memo } = Object.fromEntries(new FormData(form));
+      const { person, phone, address, date, memo, kind, openBranch } = Object.fromEntries(new FormData(form));
       try {
-        const at = await busy(ev.currentTarget, "저장 중…", () => window.OrderAPI.saveDraft({ cart: state.cart, form: { person, phone, address, date, memo } }));
+        const at = await busy(ev.currentTarget, "저장 중…", () => window.OrderAPI.saveDraft({ cart: state.cart, form: { person, phone, address, date, memo, kind, openBranch } }));
         showDraftNote(at);
         toast("임시 저장했어요. 다음에 로그인하면 이어서 고를 수 있어요");
       } catch (err) { toast(err.message || "임시 저장하지 못했어요"); }
@@ -425,6 +430,23 @@
     window.addEventListener("scroll", syncTopFab, { passive: true });
     syncTopFab();
     topFab.addEventListener("click", () => window.scrollTo({ top: 0, behavior: "smooth" }));
+  }
+
+  function syncKind(focus) {
+    const form = $("#orderForm"), open = form.elements.kind.value === "오픈 물량";
+    $("#openRow").hidden = !open;
+    form.elements.openBranch.required = open;
+    if (open && focus) form.elements.openBranch.focus();
+  }
+  // 주문 정보 칸 채우기 (주문 내용 버튼은 값이 없으면 '일반 발주')
+  function fillForm(c, skipReadOnly) {
+    const form = $("#orderForm");
+    for (const k of ["person", "phone", "address", "date", "memo", "openBranch"]) {
+      const el = form.elements[k];
+      if (el && !(skipReadOnly && el.readOnly) && (!skipReadOnly || c[k])) el.value = c[k] || "";
+    }
+    form.elements.kind.value = c.kind === "오픈 물량" ? "오픈 물량" : "일반 발주";
+    syncKind();
   }
 
   // ---- 발주 수정 모드 (?edit=발주번호) ----
@@ -449,7 +471,7 @@
         if (bySku.has(l.sku) && l.qty > 0) cart[l.sku] = Math.min(MAX_QTY, (cart[l.sku] || 0) + Number(l.qty)); else gone++;
       }
       state.cart = cart; saveCart();
-      for (const k of ["person", "phone", "address", "date", "memo"]) if (form.elements[k]) form.elements[k].value = (e.customer || {})[k] || "";
+      fillForm(e.customer || {});
       e.loaded = true;
       try { sessionStorage.setItem(EDIT_KEY, JSON.stringify(e)); } catch {}
       if (gone) setTimeout(() => toast(`판매가 끝난 상품 ${gone}종은 빠졌어요`), 600);
@@ -504,7 +526,7 @@
         if (bySku.has(sku) && qty > 0) cart[sku] = Math.min(MAX_QTY, Math.floor(qty)); else gone++;
       }
       const form = $("#orderForm");
-      for (const [k, v] of Object.entries(d.form || {})) if (v && form.elements[k] && !form.elements[k].readOnly) form.elements[k].value = v;
+      fillForm(d.form || {}, true);
       if (!Object.keys(cart).length) return;
       state.cart = cart; saveCart(); renderList(); renderCart();
       toast(`임시 저장한 상품 ${Object.keys(cart).length}종을 불러왔어요${gone ? ` (판매가 끝난 ${gone}종은 빠졌어요)` : ""}`);

@@ -256,7 +256,7 @@
   });
 
   // ---- 발송 완료 · 출고 반영 (관리자) ----
-  // 삼묘오피스 주소 뒤에 #ship-발주번호-SKU-수량-SKU-수량… 을 붙여 엽니다.
+  // 삼묘오피스 주소 뒤에 #ship-발주번호-SKU-수량-SKU-수량…(-m적용내용) 을 붙여 엽니다.
   // (삼묘오피스는 '#이름' 형태만 받을 수 있어서 영문·숫자·하이픈으로만 만들어요. 'SKU-' 머리말은 뺍니다.)
   function shipLines(o) {
     const sum = new Map();
@@ -266,10 +266,19 @@
     }
     return [...sum];
   }
+  // 입출고 기록 '적용 내용'에 들어갈 말: 업체명 · 배송지점 (· 오픈 물량 지점명)
+  // 한글은 주소에 못 넣어서 UTF-8 바이트를 16진수로 바꿔 끝에 '-m…'로 붙여요
+  function shipLabel(o) {
+    const c = o.customer || {};
+    return [c.company, c.address, c.kind === "오픈 물량" && c.openBranch ? `오픈 물량 ${c.openBranch}` : ""]
+      .map((s) => String(s || "").trim()).filter(Boolean).join(" · ").slice(0, 60);
+  }
+  const hex = (s) => [...new TextEncoder().encode(s)].map((b) => b.toString(16).padStart(2, "0")).join("");
   function shipUrl(o) {
     const base = String(window.ORDER_CONFIG.officeUrl || "").split("#")[0];
     if (!base) return "";
-    return `${base}#ship-${String(o.id).replace(/[^0-9A-Za-z-]/g, "")}-${shipLines(o).map(([s, q]) => `${s}-${q}`).join("-")}`;
+    const label = shipLabel(o);
+    return `${base}#ship-${String(o.id).replace(/[^0-9A-Za-z-]/g, "")}-${shipLines(o).map(([s, q]) => `${s}-${q}`).join("-")}${label ? `-m${hex(label)}` : ""}`;
   }
   function openOffice(o) {
     const url = shipUrl(o);

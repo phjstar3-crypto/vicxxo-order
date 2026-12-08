@@ -6,8 +6,8 @@
   <meta name="robots" content="noindex" />
   <title>삼묘상점 관리자</title>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" />
-  <link rel="stylesheet" href="style.css" />
-  <link rel="stylesheet" href="orders.css" />
+  <link rel="stylesheet" href="style.css?v=20261208c" />
+  <link rel="stylesheet" href="orders.css?v=20261208c" />
 </head>
 <body class="admin-page" data-mode="admin">
   <header class="topbar no-print">
@@ -48,7 +48,7 @@
       <p class="muted">확인을 누르면 이 발주를 <b>발송 완료</b>로 표시하고, 새 탭에서 삼묘오피스를 열어요. 삼묘오피스에서 수량을 확인하고 <b>출고 반영</b>을 누르면 재고에서 빠져요. 같은 발주는 두 번 빠지지 않아요.</p>
       <div class="actions">
         <button id="shipCancel" type="button">취소</button>
-        <button id="shipOk" type="button" class="primary">발송 완료 · 삼묘오피스 열기</button>
+        <button id="shipOk" type="button" class="primary" style="line-height:1.35">발송 완료<br>삼묘오피스 열기</button>
       </div>
     </form>
   </dialog>
@@ -126,10 +126,10 @@
   <div id="toast" class="toast no-print" role="status" aria-live="polite"></div>
 
   <script src="config.js"></script>
-  <script src="order-doc.js"></script>
-  <script src="excel.js"></script>
-  <script src="api.js"></script>
-  <script src="orders.js"></script>
-  <script src="admin.js"></script>
+  <script src="order-doc.js?v=20261208c"></script>
+  <script src="excel.js?v=20261208c"></script>
+  <script src="api.js?v=20261208c"></script>
+  <script src="orders.js?v=20261208c"></script>
+  <script src="admin.js?v=20261208c"></script>
 </body>
 </html>

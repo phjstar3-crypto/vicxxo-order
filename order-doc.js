@@ -2,7 +2,7 @@
 //
 // 주문(order) 형식:
 // { id, createdAt(ISO), status: "new"|"confirmed", confirmedAt, title, rate,
-//   customer: { company, person, phone, address, date, memo },
+//   customer: { company, person, phone, address(배송지점), kind(일반 발주|오픈 물량), openBranch, date, memo },
 //   groups: [{ category, qty, amount, lines: [{ sku, name, retail, price, qty, amount }] }],
 //   totals: { kinds, qty, retail, amount, ask } }
 (function () {
@@ -38,6 +38,8 @@
   const eyebrow = (o) => (o.title || "").replace(/\s*주문하기\s*/, " ").replace(/\s+/g, " ").trim();
   const fileBase = (o) => `사입주문_${(o.customer.company || "업체").replace(/[\\/:*?"<>|]/g, "")}_${stamp(o.createdAt)}`;
   const amountText = (l) => (l.price ? won(l.amount) : "문의");
+  // 주문 내용: 일반 발주 / 오픈 물량 (오픈 지점명). 예전 발주에는 없어요
+  const kindText = (c) => !c || !c.kind ? "" : c.kind === "오픈 물량" ? `오픈 물량${c.openBranch ? ` (${c.openBranch})` : ""}` : String(c.kind);
 
   // ---------- 텍스트 (복사용) ----------
   function text(o) {
@@ -49,7 +51,8 @@
       `담당자: ${c.person} / ${c.phone}`,
     ];
     if (o.id) out.splice(1, 0, `발주번호: ${o.id}`);
-    if (c.address) out.push(`배송지: ${c.address}`);
+    if (c.address) out.push(`배송지점: ${c.address}`);
+    if (kindText(c)) out.push(`주문 내용: ${kindText(c)}`);
     if (c.date) out.push(`희망 출고일: ${c.date}`);
     if (c.memo) out.push(`요청사항: ${c.memo}`);
     out.push("", "─ 주문 상품 (상품명 / 소비자가 / 사입가 / 수량 / 합계) ─");
@@ -86,9 +89,10 @@
       else if (old.qty !== l.qty) items.push({ type: "qty", sku, name: l.name, from: old.qty, to: l.qty });
     }
     for (const [sku, l] of A) if (!B.has(sku)) items.push({ type: "remove", sku, name: l.name, from: l.qty });
-    const info = [["담당자", "person"], ["연락처", "phone"], ["배송지", "address"], ["희망 출고일", "date"], ["요청사항", "memo"]]
-      .filter(([, k]) => String((a.customer || {})[k] || "") !== String((b.customer || {})[k] || ""))
-      .map(([label, k]) => ({ label, from: (a.customer || {})[k] || "", to: (b.customer || {})[k] || "" }));
+    const val = (c, k) => k === "kind" ? kindText(c || {}) : String((c || {})[k] || "");
+    const info = [["담당자", "person"], ["연락처", "phone"], ["배송지점", "address"], ["주문 내용", "kind"], ["희망 출고일", "date"], ["요청사항", "memo"]]
+      .filter(([, k]) => val(a.customer, k) !== val(b.customer, k))
+      .map(([label, k]) => ({ label, from: val(a.customer, k), to: val(b.customer, k) }));
     return { items, info, from: a.totals || {}, to: b.totals || {} };
   }
   function diffHtml(a, b) {
@@ -109,7 +113,7 @@
     const c = o.customer, t = o.totals;
     const info = [
       ["업체명", c.company], ["담당자", c.person], ["연락처", c.phone],
-      ["배송지", c.address], ["희망 출고일", c.date], ["요청사항", c.memo],
+      ["배송지점", c.address], ["주문 내용", kindText(c)], ["희망 출고일", c.date], ["요청사항", c.memo],
     ].filter(([, v]) => v);
     const meta = [o.id && `발주번호 ${o.id}`, `주문일시 ${whenLabel(o.createdAt)}`, o.editedAt && `수정 ${whenLabel(o.editedAt)}`].filter(Boolean).join("  ·  ");
     let no = 0;
@@ -191,7 +195,7 @@
     add(30, [{ v: "주문 정보", s: "section", span: 7 }]);
     for (const [k, v] of [
       ["업체명", c.company], ["담당자", c.person], ["연락처", c.phone],
-      ["배송지", c.address], ["희망 출고일", c.date], ["요청사항", c.memo],
+      ["배송지점", c.address], ["주문 내용", kindText(c)], ["희망 출고일", c.date], ["요청사항", c.memo],
     ]) add(26, [{ v: k, s: "label", span: 2 }, { v: v || "-", s: "value", span: 5 }]);
     gap(16);
 
