@@ -179,7 +179,9 @@
             ${g.lines.map((l) => {
               const [prefix, title] = splitName(l.name);
               return `<tr class="item ci" data-sku="${l.sku}">
-                <td class="nm">${prefix ? `<small>${esc(prefix)}</small>` : ""}${esc(title)}</td>
+                <td class="nm"><div class="nm-row">${l.image
+                  ? `<img class="ci-thumb" src="${esc(l.image)}" alt="" loading="lazy" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'ci-thumb noimg'}))">`
+                  : `<span class="ci-thumb noimg" aria-hidden="true"></span>`}<span>${prefix ? `<small>${esc(prefix)}</small>` : ""}${esc(title)}</span></div></td>
                 <td class="r">${num(l.retail)}</td>
                 <td class="w">${num(l.price)}</td>
                 <td class="q">${l.qty}</td>
