@@ -13,6 +13,7 @@
  * 관리자 (ADMIN_KEY 필요)
  *  - auth, adminOrders, adminData(주문 화면 미리보기), status(확인 전/확인 완료/발송 완료), accounts, setAccount(승인/정지), resetPassword
  *  - resolveRequest : 거래처의 수정 요청 반영 / 거절
+ *  - deleteOrder    : 발주 삭제 (숨긴 '삭제된 발주' 시트로 옮겨 둬요. 발주번호는 다시 쓰지 않아요)
  *
  * 스크립트 속성(프로젝트 설정 → 스크립트 속성)
  *  - ADMIN_KEY : 관리자 화면 비밀번호
@@ -29,6 +30,7 @@ const ACC_HEADERS = ['아이디', '업체명', '담당자', '연락처', '상태
 const AC = { id: 1, company: 2, person: 3, phone: 4, status: 5, at: 6, approvedAt: 7, memo: 8, salt: 9, hash: 10 };
 const ACC_LABEL = { pending: '승인 대기', approved: '승인', stopped: '정지' };
 const DRAFT_SHEET = '임시 저장';
+const TRASH_SHEET = '삭제된 발주';
 const TOKEN_DAYS = 180;
 const TZ = 'Asia/Seoul';
 
@@ -53,6 +55,7 @@ function doPost(e) {
       case 'adminData':     auth_(req.key); return json_({ ok: true, dataKey: dataKey_(), catalog: catalog_() });   // 관리자 미리보기용 상품 열쇠
       case 'status':        auth_(req.key); return json_({ ok: true, order: setStatus_(req.id, req.status) });
       case 'resolveRequest': auth_(req.key); return json_({ ok: true, order: resolveRequest_(req.id, !!req.accept) });
+      case 'deleteOrder':   auth_(req.key); deleteOrder_(req.id); return json_({ ok: true });
       case 'accounts':      auth_(req.key); return json_({ ok: true, accounts: accRows_().map(function (r) { return pub_(acc_(r)); }) });
       case 'setAccount':    auth_(req.key); return json_({ ok: true, account: setAccount_(req.id, req.status) });
       case 'resetPassword': auth_(req.key); return json_({ ok: true, password: resetPassword_(req.id) });
@@ -109,6 +112,10 @@ function dataKey_() {
 // 사용자 입력이 수식(=, +, -, @)으로 읽히지 않도록 글자로 고정
 function text_(v) {
   return "'" + String(v == null ? '' : v).slice(0, 2000);
+}
+// 주문 데이터(JSON)처럼 긴 글자: 자르지 않아요 (셀 한 칸은 5만 자까지)
+function long_(v) {
+  return "'" + String(v == null ? '' : v);
 }
 function clean_(v, n) { return String(v == null ? '' : v).trim().slice(0, n || 100); }
 
@@ -286,7 +293,11 @@ function saveOrder_(acc, order) {
     const day = Utilities.formatDate(now, TZ, 'yyMMdd');
     const last = sh.getLastRow();
     const ids = last > 1 ? sh.getRange(2, COL.id, last - 1, 1).getValues().map(function (r) { return String(r[0]); }) : [];
-    const n = ids.filter(function (id) { return id.indexOf(day + '-') === 0; }).length + 1;
+    // 삭제한 발주의 번호도 다시 쓰지 않아요 (삼묘오피스 출고 기록이 발주번호로 구분돼서)
+    const tr = book_().getSheetByName(TRASH_SHEET), tl = tr ? tr.getLastRow() : 0;
+    if (tl > 1) tr.getRange(2, COL.id, tl - 1, 1).getValues().forEach(function (r) { ids.push(String(r[0])); });
+    const n = ids.filter(function (id) { return id.indexOf(day + '-') === 0; })
+      .reduce(function (m, id) { return Math.max(m, parseInt(id.slice(day.length + 1), 10) || 0); }, 0) + 1;
     const id = day + '-' + ('00' + n).slice(-3);
 
     // 업체명은 가입한 계정 기준으로 고정
@@ -298,7 +309,7 @@ function saveOrder_(acc, order) {
     sh.appendRow([
       text_(id), now, STATUS_LABEL.new,
       text_(customer.company), text_(customer.person), text_(customer.phone),
-      Number(t.kinds) || 0, Number(t.qty) || 0, Number(t.amount) || 0, '', text_(json), text_(acc.id),
+      Number(t.kinds) || 0, Number(t.qty) || 0, Number(t.amount) || 0, '', long_(json), text_(acc.id),
     ]);
     deleteDraft_(acc);
     return o;
@@ -335,8 +346,8 @@ function saveDraft_(acc, draft) {
   try {
     const sh = draftSheet_(), now = new Date();
     const row = draftRow_(sh, acc.id);
-    if (row) sh.getRange(row, 2, 1, 2).setValues([[now, text_(json)]]);
-    else sh.appendRow([text_(acc.id), now, text_(json)]);
+    if (row) sh.getRange(row, 2, 1, 2).setValues([[now, long_(json)]]);
+    else sh.appendRow([text_(acc.id), now, long_(json)]);
     return now.toISOString();
   } finally { lock.releaseLock(); }
 }
@@ -394,6 +405,30 @@ function setStatus_(id, status) {
   return toOrder_(r);
 }
 
+// ---------- 발주 삭제 (숨긴 '삭제된 발주' 시트로 옮겨요) ----------
+function trashSheet_() {
+  const ss = book_();
+  let sh = ss.getSheetByName(TRASH_SHEET);
+  if (!sh) {
+    sh = ss.insertSheet(TRASH_SHEET);
+    sh.getRange(1, 1, 1, HEADERS.length + 1).setValues([HEADERS.concat(['삭제일시'])]).setFontWeight('bold');
+    sh.setFrozenRows(1);
+    sh.hideSheet();
+  }
+  return sh;
+}
+function deleteOrder_(id) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const sh = sheet_(), r = findRow_(id);
+    if (!r) throw new Error('발주를 찾지 못했어요 (이미 삭제됐을 수 있어요)');
+    trashSheet_().appendRow(r.values.map(function (v) { return typeof v === 'string' ? long_(v) : v; }).concat([new Date()]));
+    sh.deleteRow(r.row);
+    SpreadsheetApp.flush();
+  } finally { lock.releaseLock(); }
+}
+
 // ---------- 수정 · 수정 요청 ----------
 function findRow_(id) {
   return rows_().filter(function (x) { return String(x.values[COL.id - 1]) === String(id); })[0];
@@ -412,7 +447,7 @@ function writeOrder_(sh, r, o, editNote) {
   if (json.length > 49000) throw new Error('주문 내용이 너무 길어요. 나눠서 발주해 주세요');
   const t = o.totals || {}, c = o.customer || {};
   sh.getRange(r.row, COL.person, 1, 6).setValues([[text_(c.person), text_(c.phone), Number(t.kinds) || 0, Number(t.qty) || 0, Number(t.amount) || 0, r.values[COL.confirmedAt - 1]]]);
-  sh.getRange(r.row, COL.json).setValue(text_(json));
+  sh.getRange(r.row, COL.json).setValue(long_(json));
   sh.getRange(r.row, COL.edit).setValue(editNote);
   SpreadsheetApp.flush();
   r.values[COL.json - 1] = json;
