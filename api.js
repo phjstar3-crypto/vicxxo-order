@@ -59,6 +59,8 @@
     async resolveRequest(id, accept, key) { return (await call("resolveRequest", { id, accept, key })).order; },
     /** 발주 삭제 (구글 시트의 숨긴 '삭제된 발주' 시트로 옮겨져요) */
     async deleteOrder(id, key) { await call("deleteOrder", { id, key }); return true; },
+    /** 제품별 사입가 비율 (rate = 소비자가 대비 0.01~1, "" 이면 기본 비율로) → 바뀐 전체 비율 */
+    async setRate(sku, rate, key) { return (await call("setRate", { sku, rate, key })).rates; },
     async accounts(key) { return (await call("accounts", { key })).accounts; },
     /** status = "pending" | "approved" | "stopped" */
     async setAccount(id, status, key) { return (await call("setAccount", { id, status, key })).account; },

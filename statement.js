@@ -76,10 +76,11 @@
       };
     });
     const tot = blocks.reduce((t, b) => ({ qty: t.qty + b.qty, retail: t.retail + b.retail, amount: t.amount + b.amount }), { qty: 0, retail: 0, amount: 0 });
-    const rates = [...new Set(orders.map((o) => Math.round((o.rate || 1) * 100)))];
+    // 품목마다 비율이 다르면(ratePct 0) 머리글에 % 를 빼요
+    const rates = [...new Set(orders.map((o) => (D.ratePct ? D.ratePct(o) : Math.round((o.rate || 1) * 100))))];
     const companies = [...new Set(orders.map((o) => (o.customer || {}).company).filter(Boolean))];
     const branches = [...new Set(blocks.map((b) => b.branch).filter(Boolean))];
-    return { orders, blocks, tot, vat: vatSplit(tot.amount), rateLabel: rates.length === 1 && rates[0] < 100 ? ` (${rates[0]}%)` : "", companies, branches,
+    return { orders, blocks, tot, vat: vatSplit(tot.amount), rateLabel: rates.length === 1 && rates[0] > 0 && rates[0] < 100 ? ` (${rates[0]}%)` : "", companies, branches,
       from: orders[0] && ymd(orders[0].createdAt), to: orders.length && ymd(orders[orders.length - 1].createdAt) };
   }
 

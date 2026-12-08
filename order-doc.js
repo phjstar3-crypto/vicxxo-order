@@ -34,7 +34,18 @@
   const whenLabel = (iso) => { const k = kst(iso); return `${k.y}. ${pad(k.m)}. ${pad(k.d)}. ${timeLabel(iso)}`; };
   const stamp = (iso) => { const k = kst(iso); return `${k.y}${pad(k.m)}${pad(k.d)}`; };
 
-  const discount = (o) => `${Math.round((1 - (o.rate || 1)) * 100)}%`;
+  // 사입가 비율: 품목마다 다를 수 있어요 (l.rate). 예전 발주는 주문 전체 비율(o.rate) 하나예요.
+  const lineRate = (o, l) => (l && l.rate > 0 ? l.rate : (o.rate || 1));
+  const pctOf = (r) => Math.round(r * 100);
+  /** 모든 품목이 같은 비율이면 그 % (예: 50), 품목마다 다르면 0 */
+  function ratePct(o) {
+    const s = new Set();
+    for (const g of o.groups || []) for (const l of g.lines || []) s.add(pctOf(lineRate(o, l)));
+    return s.size > 1 ? 0 : s.size ? [...s][0] : pctOf(o.rate || 1);
+  }
+  const discount = (o) => `${100 - ratePct(o)}%`;
+  const rateNote = (o) => (ratePct(o) ? `사입가 = 소비자가의 ${ratePct(o)}%` : "사입가 = 품목별 비율 적용");
+  const hasDiscount = (o) => ratePct(o) !== 100;
   const eyebrow = (o) => (o.title || "").replace(/\s*주문하기\s*/, " ").replace(/\s+/g, " ").trim();
   const fileBase = (o) => `사입주문_${(o.customer.company || "업체").replace(/[\\/:*?"<>|]/g, "")}_${stamp(o.createdAt)}`;
   const amountText = (l) => (l.price ? won(l.amount) : "문의");
@@ -62,7 +73,7 @@
       out.push(`${g.category} 소계 : ${won(g.amount)} (${g.qty}개)`);
     }
     out.push("", "────────────", `총 ${t.kinds}종 ${t.qty}개`);
-    if (o.rate < 1) out.push(`소비자가 합계 ${won(t.retail)} → 사입가 ${discount(o)} 적용`);
+    if (hasDiscount(o)) out.push(`소비자가 합계 ${won(t.retail)} → ${rateNote(o)}`);
     out.push(`총 합계(사입가) : ${won(t.amount)}${t.ask ? " + 가격 문의 품목" : ""}`);
     return out.join("\n");
   }
@@ -128,7 +139,7 @@
         <div class="doc-total">
           <span>총 합계 (사입가)</span>
           <strong>${won(t.amount)}${t.ask ? " +" : ""}</strong>
-          <small>${t.kinds}종 ${num(t.qty)}개${o.rate < 1 ? ` · 소비자가 ${won(t.retail)}에서 ${discount(o)} 할인` : ""}</small>
+          <small>${t.kinds}종 ${num(t.qty)}개${hasDiscount(o) ? ` · 소비자가 ${won(t.retail)}에서 ${ratePct(o) ? `${discount(o)} 할인` : "품목별 할인"}` : ""}</small>
         </div>
       </section>
       <table class="doc-table">
@@ -138,13 +149,13 @@
           <tr class="cat"><td colspan="7">${esc(g.category)}<span>${g.lines.length}종</span></td></tr>
           ${g.lines.map((l) => `<tr>
             <td class="no">${++no}</td><td class="sku">${esc(l.sku)}</td><td class="nm"><div class="doc-nm">${thumb(l.sku)}<span>${esc(l.name)}</span></div></td>
-            <td class="r">${l.retail ? num(l.retail) : "문의"}</td><td class="w">${l.price ? num(l.price) : "문의"}</td>
+            <td class="r">${l.retail ? num(l.retail) : "문의"}</td><td class="w">${l.price ? num(l.price) : "문의"}${!ratePct(o) && l.price ? `<small class="lr">${pctOf(lineRate(o, l))}%</small>` : ""}</td>
             <td class="q">${num(l.qty)}</td><td class="a">${l.price ? num(l.amount) : "문의"}</td></tr>`).join("")}
           <tr class="sub"><td colspan="5">${esc(g.category)} 소계</td><td class="q">${num(g.qty)}</td><td class="a">${num(g.amount)}</td></tr>
         </tbody>`).join("")}
         <tfoot><tr><td colspan="5">총 합계 (사입가)</td><td class="q">${num(t.qty)}</td><td class="a">${won(t.amount)}</td></tr></tfoot>
       </table>
-      <p class="doc-note">금액 단위: 원 · 사입가 = 소비자가의 ${Math.round((o.rate || 1) * 100)}%${t.ask ? " · '문의' 품목은 별도 안내" : ""}</p>
+      <p class="doc-note">금액 단위: 원 · ${rateNote(o)}${t.ask ? " · '문의' 품목은 별도 안내" : ""}</p>
     </article>`;
   }
 
@@ -240,7 +251,7 @@
     ]);
     grand.f = `H${totRow}`;
     gap(8);
-    add(20, [{ v: `금액 단위: 원  ·  사입가 = 소비자가의 ${Math.round((o.rate || 1) * 100)}%${t.ask ? "  ·  '문의' 품목은 별도 안내" : ""}`, s: "note", span: 7 }]);
+    add(20, [{ v: `금액 단위: 원  ·  ${rateNote(o)}${t.ask ? "  ·  '문의' 품목은 별도 안내" : ""}`, s: "note", span: 7 }]);
     gap(18);
 
     return {
@@ -254,5 +265,5 @@
     };
   }
 
-  window.OrderDoc = { text, html, diff, diffHtml, sheetSpec, fileBase, dateKey, dateLabel, timeLabel, whenLabel, won, num, esc, kst };
+  window.OrderDoc = { ratePct, text, html, diff, diffHtml, sheetSpec, fileBase, dateKey, dateLabel, timeLabel, whenLabel, won, num, esc, kst };
 })();

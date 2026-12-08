@@ -459,3 +459,6 @@ button.ghost { height: 40px; padding: 0 16px; border-radius: 12px; font-size: 14
 .stmt-table tr.ogap td { height: 10px; padding: 0 !important; border: 0 !important; background: none !important; }
 .stmt-table tbody:not(.sum-body) tr.ogap:last-child { display: none; }
 @media print { .stmt-table tr.osub { break-before: avoid; break-inside: avoid; } }
+/* 품목마다 사입가 비율이 다른 발주: 사입가 아래 작은 % */
+.doc-table td.w small.lr { display: block; font-size: 10px; font-weight: 700; color: #b92f38; line-height: 1.2; }
+

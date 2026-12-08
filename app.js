@@ -17,12 +17,16 @@
     const d = Date.parse(`${(window.NEW_PRODUCTS || {})[sku] || ""}T00:00:00+09:00`);
     return Number.isFinite(d) && Date.now() - d < NEW_MS;
   }
+  // 제품별 사입가 비율: 관리자가 주문 화면(미리보기)에서 바꾼 것. 없으면 기본 비율(RATE)
+  let RATES = window.PRODUCT_RATES || {};
+  const rateOf = (sku) => (RATES[sku] > 0 && RATES[sku] <= 1 ? RATES[sku] : RATE);
   const products = (window.PRODUCTS_RAW || [])
     .filter(([, sku]) => !discontinued.has(sku))
     .map(([name, sku, category, price]) => ({
       name, sku, category,
       retail: Number(price) || 0,                       // 판매가
-      price: Math.round((Number(price) || 0) * RATE),  // 사입가 (주문 금액 계산 기준)
+      rate: rateOf(sku),
+      price: Math.round((Number(price) || 0) * rateOf(sku)),  // 사입가 (주문 금액 계산 기준)
       // 사진: 삼묘오피스에서 동기화한 드라이브 사진 → 없으면 GitHub images/ 폴더 사진
       image: (window.PRODUCT_IMAGE_URLS || {})[sku] ||
         (hasImage.has(sku) ? `images/${sku}.jpg${window.PRODUCT_IMAGES_VERSION ? `?v=${window.PRODUCT_IMAGES_VERSION}` : ""}` : ""),
@@ -105,14 +109,96 @@
       : `<div class="thumb noimg" aria-hidden="true"></div>`;
   }
 
-  const RATE_LABEL = `${Math.round((1 - RATE) * 100)}%`;
+  // 빨간 % = 소비자가의 몇 % 로 사입하는지 (예: 60% → 소비자가 10,000원이면 사입가 6,000원)
+  const pct = (r) => Math.round(r * 100);
+  const ADMIN = !!(window.Session && window.Session.preview);   // 관리자 미리보기에서만 % 를 바꿀 수 있어요
   function priceHtml(p) {
-    if (!p.price) return `<div class="price ask">가격 문의</div>`;
-    if (RATE >= 1) return `<div class="price"><span class="ws">${won(p.price)}</span></div>`;
+    const tag = ADMIN
+      ? `<button type="button" class="rate-edit${RATES[p.sku] ? " custom" : ""}" data-rate title="사입가 비율 바꾸기 (소비자가의 ${pct(p.rate)}%)">${pct(p.rate)}%<span aria-hidden="true">✎</span></button>`
+      : `<em title="소비자가의 ${pct(p.rate)}%">${pct(p.rate)}%</em>`;
+    if (!p.retail) return `<div class="price ask">가격 문의</div>`;
+    if (p.rate >= 1 && !ADMIN) return `<div class="price"><span class="ws">${won(p.price)}</span></div>`;
     return `<dl class="price">
       <div class="retail"><dt>소비자가</dt><dd>${won(p.retail)}</dd></div>
-      <div class="wholesale"><dt>사입가 <em>${RATE_LABEL}</em></dt><dd>${won(p.price)}</dd></div>
+      <div class="wholesale"><dt>사입가 ${tag}</dt><dd>${won(p.price)}</dd></div>
     </dl>`;
+  }
+
+  // ---- 관리자: 제품별 사입가 비율 바꾸기 ----
+  function rateDialog() {
+    let d = $("#rateDialog");
+    if (d) return d;
+    d = document.createElement("dialog");
+    d.id = "rateDialog"; d.className = "rate-dialog";
+    d.innerHTML = `<form method="dialog" class="rate-card">
+      <h2>사입가 비율</h2>
+      <p class="rate-name"></p>
+      <p class="rate-hint">소비자가의 몇 %로 사입할지 정해 주세요. 거래처 주문 화면에 바로 적용돼요.</p>
+      <div class="rate-presets" role="group" aria-label="자주 쓰는 비율">
+        ${[40, 50, 60, 70].map((n) => `<button type="button" data-p="${n}">${n}%</button>`).join("")}
+      </div>
+      <label class="rate-input">소비자가의 <input type="number" inputmode="numeric" min="1" max="100" step="1" /> %</label>
+      <p class="rate-preview"></p>
+      <p class="rate-err warn" hidden></p>
+      <div class="actions">
+        <button type="button" class="rate-reset link">기본 비율(${pct(RATE)}%)로</button>
+        <span class="sp"></span>
+        <button type="button" class="rate-cancel">취소</button>
+        <button type="button" class="rate-ok primary">저장</button>
+      </div>
+    </form>`;
+    document.body.appendChild(d);
+    return d;
+  }
+  function editRate(sku) {
+    const p = bySku.get(sku); if (!p) return;
+    const d = rateDialog(), inp = d.querySelector("input"), err = d.querySelector(".rate-err");
+    d.querySelector(".rate-name").textContent = `${p.name} · 소비자가 ${won(p.retail)}`;
+    inp.value = pct(p.rate); err.hidden = true;
+    const preview = () => {
+      const n = Number(inp.value);
+      d.querySelectorAll(".rate-presets button").forEach((b) => b.setAttribute("aria-pressed", String(Number(b.dataset.p) === n)));
+      d.querySelector(".rate-preview").textContent = n >= 1 && n <= 100 ? `사입가 ${won(Math.round(p.retail * n / 100))}` : "1~100 사이로 넣어 주세요";
+    };
+    preview();
+    inp.oninput = preview;
+    d.querySelector(".rate-presets").onclick = (e) => { const b = e.target.closest("[data-p]"); if (b) { inp.value = b.dataset.p; preview(); } };
+    d.querySelector(".rate-cancel").onclick = () => d.close();
+    const save = async (rate, btn) => {
+      let key = "";
+      try { key = sessionStorage.getItem("samyo-admin-key") || ""; } catch {}
+      if (!key) { err.textContent = "관리자 로그인이 풀렸어요. 관리자 화면에서 다시 로그인해 주세요."; err.hidden = false; return; }
+      await busy(btn, "저장 중…", async () => {
+        try {
+          RATES = (await window.OrderAPI.setRate(sku, rate, key)) || {};
+          applyRates();
+          d.close();
+          toast(rate === "" ? "기본 비율로 되돌렸어요" : `사입가를 소비자가의 ${pct(rate)}%로 바꿨어요`);
+        } catch (e) {
+          err.textContent = /알 수 없는 요청/.test(e.message) ? "Apps Script를 새 버전으로 배포해야 써요" : e.message;
+          err.hidden = false;
+        }
+      });
+    };
+    d.querySelector(".rate-ok").onclick = (e) => {
+      const n = Math.round(Number(inp.value));
+      if (!(n >= 1 && n <= 100)) { err.textContent = "1~100 사이 숫자로 넣어 주세요"; err.hidden = false; return; }
+      save(n / 100, e.currentTarget);
+    };
+    d.querySelector(".rate-reset").onclick = (e) => save("", e.currentTarget);
+    d.querySelector("form").onsubmit = (e) => { e.preventDefault(); d.querySelector(".rate-ok").click(); };
+    d.showModal();
+    inp.select();
+  }
+  // 바뀐 비율을 상품 · 장바구니에 다시 반영
+  function applyRates() {
+    for (const p of products) {
+      const r = rateOf(p.sku);
+      if (r === p.rate) continue;
+      p.rate = r; p.price = Math.round(p.retail * r);
+      updateCard(p.sku);
+    }
+    renderCart();
   }
 
   function cardHtml(p) {
@@ -231,7 +317,7 @@
     const lines = cartLines();
     const groups = cartGroups(lines).map((g) => ({
       category: g.category, qty: g.qty, amount: g.amount,
-      lines: g.lines.map(({ sku, name, retail, price, qty, amount }) => ({ sku, name, retail, price, qty, amount })),
+      lines: g.lines.map(({ sku, name, retail, rate, price, qty, amount }) => ({ sku, name, retail, rate, price, qty, amount })),
     }));
     const trim = (v) => String(v || "").trim();
     return {
@@ -303,6 +389,8 @@
 
     const list = $("#productList");
     list.addEventListener("click", (e) => {
+      const rb = ADMIN && e.target.closest("[data-rate]");
+      if (rb) { editRate(rb.closest(".card").dataset.sku); return; }
       const zoom = e.target.closest("[data-zoom]");
       if (zoom) {
         const p = bySku.get(zoom.closest(".card").dataset.sku);

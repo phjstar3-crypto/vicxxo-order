@@ -110,6 +110,8 @@
     }, true);
   }
   async function enter(s) {
+    // 제품별 사입가 비율 (관리자가 주문 화면에서 바꾼 것) — SKU: 소비자가 대비 비율
+    window.PRODUCT_RATES = (s.catalog && s.catalog.rates) || {};
     if (okCatalog(s.catalog)) applyCatalog(s.catalog);
     else if (NEEDS_DATA) {
       const data = await decrypt(s.dataKey);
