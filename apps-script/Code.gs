@@ -40,7 +40,7 @@ function doPost(e) {
     switch (req.action) {
       case 'signup':   return json_({ ok: true, account: signup_(req) });
       case 'login':    return json_(Object.assign({ ok: true }, login_(req.loginId, req.password)));
-      case 'me':       { const a = session_(req.token); return json_({ ok: true, account: pub_(a), dataKey: dataKey_() }); }
+      case 'me':       { const a = session_(req.token); return json_({ ok: true, account: pub_(a), dataKey: dataKey_(), catalog: catalog_() }); }
       case 'logout':   PropertiesService.getScriptProperties().deleteProperty('tok:' + String(req.token || '')); return json_({ ok: true });
       case 'order':    return json_({ ok: true, order: saveOrder_(session_(req.token), req.order) });
       case 'myOrders': { const a = session_(req.token); return json_({ ok: true, orders: listOrders_().filter(function (o) { return o.accountId === a.id; }) }); }
@@ -50,7 +50,7 @@ function doPost(e) {
 
       case 'auth':          auth_(req.key); return json_({ ok: true });
       case 'adminOrders':   auth_(req.key); return json_({ ok: true, orders: listOrders_() });
-      case 'adminData':     auth_(req.key); return json_({ ok: true, dataKey: dataKey_() });   // 관리자 미리보기용 상품 열쇠
+      case 'adminData':     auth_(req.key); return json_({ ok: true, dataKey: dataKey_(), catalog: catalog_() });   // 관리자 미리보기용 상품 열쇠
       case 'status':        auth_(req.key); return json_({ ok: true, order: setStatus_(req.id, req.status) });
       case 'resolveRequest': auth_(req.key); return json_({ ok: true, order: resolveRequest_(req.id, !!req.accept) });
       case 'accounts':      auth_(req.key); return json_({ ok: true, accounts: accRows_().map(function (r) { return pub_(acc_(r)); }) });
@@ -77,6 +77,27 @@ function auth_(key) {
   const k = prop_('ADMIN_KEY');
   if (!k) throw new Error('ADMIN_KEY가 설정되지 않았어요 (Apps Script 스크립트 속성)');
   if (String(key || '') !== k) throw new Error('관리자 키가 맞지 않아요');
+}
+
+// ---------- 상품 목록 (삼묘오피스 → '상품 데이터' 탭) ----------
+// 1줄: 동기화 시각 | 값,  3줄: 머리글,  4줄부터: SKU | 상품명 | 카테고리 | 판매가 | 사진 파일 ID | 숨김 | 신상품 날짜
+// 탭이 없거나 비어 있으면 null → 주문 화면은 예전처럼 data/locked.js 를 써요.
+const CATALOG_SHEET = '상품 데이터';
+function catalog_() {
+  const sh = SpreadsheetApp.getActive().getSheetByName(CATALOG_SHEET);
+  if (!sh || sh.getLastRow() < 4) return null;
+  const vals = sh.getRange(1, 1, sh.getLastRow(), 7).getValues();
+  const day = function (v) { return v instanceof Date ? Utilities.formatDate(v, TZ, 'yyyy-MM-dd') : String(v || '').trim(); };
+  const out = { updatedAt: day(vals[0][1]), products: [], images: {}, hide: [], newDates: {} };
+  for (let i = 3; i < vals.length; i++) {
+    const r = vals[i], sku = String(r[0] || '').trim();
+    if (!sku) continue;
+    out.products.push([String(r[1] || ''), sku, String(r[2] || ''), Number(r[3]) || 0]);
+    if (String(r[4] || '').trim()) out.images[sku] = String(r[4]).trim();
+    if (String(r[5] || '').trim()) out.hide.push(sku);
+    const d = day(r[6]); if (d) out.newDates[sku] = d;
+  }
+  return out.products.length ? out : null;
 }
 
 function dataKey_() {
@@ -181,7 +202,7 @@ function login_(loginId, pw) {
   cleanTokens_(props);
   const token = Utilities.getUuid() + Utilities.getUuid().replace(/-/g, '');
   props.setProperty('tok:' + token, JSON.stringify({ id: a.id, exp: Date.now() + TOKEN_DAYS * 86400000 }));
-  return { token: token, account: pub_(a), dataKey: dataKey_() };
+  return { token: token, account: pub_(a), dataKey: dataKey_(), catalog: catalog_() };
 }
 
 function cleanTokens_(props) {
