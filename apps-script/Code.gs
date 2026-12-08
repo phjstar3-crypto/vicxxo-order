@@ -56,6 +56,7 @@ function doPost(e) {
       case 'status':        auth_(req.key); return json_({ ok: true, order: setStatus_(req.id, req.status) });
       case 'resolveRequest': auth_(req.key); return json_({ ok: true, order: resolveRequest_(req.id, !!req.accept) });
       case 'deleteOrder':   auth_(req.key); deleteOrder_(req.id); return json_({ ok: true });
+      case 'setRate':       auth_(req.key); return json_({ ok: true, rates: setRate_(req.sku, req.rate) });
       case 'accounts':      auth_(req.key); return json_({ ok: true, accounts: accRows_().map(function (r) { return pub_(acc_(r)); }) });
       case 'setAccount':    auth_(req.key); return json_({ ok: true, account: setAccount_(req.id, req.status) });
       case 'resetPassword': auth_(req.key); return json_({ ok: true, password: resetPassword_(req.id) });
@@ -100,7 +101,51 @@ function catalog_() {
     if (String(r[5] || '').trim()) out.hide.push(sku);
     const d = day(r[6]); if (d) out.newDates[sku] = d;
   }
+  out.rates = rates_();
   return out.products.length ? out : null;
+}
+
+// ---------- 제품별 사입가 비율 (숨긴 '사입가 비율' 탭: SKU | 소비자가 대비 비율) ----------
+// 삼묘오피스 동기화가 '상품 데이터' 탭을 덮어써도 지워지지 않도록 따로 둬요. 없는 SKU는 기본 비율(config.js)을 써요.
+const RATE_SHEET = '사입가 비율';
+function rateSheet_() {
+  const ss = SpreadsheetApp.getActive();
+  let sh = ss.getSheetByName(RATE_SHEET);
+  if (!sh) {
+    sh = ss.insertSheet(RATE_SHEET);
+    sh.getRange(1, 1, 1, 3).setValues([['SKU', '비율 (소비자가 대비)', '바꾼 시각']]);
+    sh.setFrozenRows(1);
+    sh.hideSheet();
+  }
+  return sh;
+}
+function rates_() {
+  const sh = SpreadsheetApp.getActive().getSheetByName(RATE_SHEET);
+  const out = {};
+  if (!sh || sh.getLastRow() < 2) return out;
+  sh.getRange(2, 1, sh.getLastRow() - 1, 2).getValues().forEach(function (r) {
+    const sku = String(r[0] || '').trim(), v = Number(r[1]);
+    if (sku && v > 0 && v <= 1) out[sku] = v;
+  });
+  return out;
+}
+/** rate: 0.01~1 (소비자가의 몇 %), 비우면 기본 비율로 되돌려요 */
+function setRate_(sku, rate) {
+  sku = clean_(sku, 60);
+  if (!sku) throw new Error('SKU가 없어요');
+  const v = rate === '' || rate == null ? null : Math.round(Number(rate) * 1000) / 1000;
+  if (v !== null && !(v >= 0.01 && v <= 1)) throw new Error('비율은 1~100% 사이로 넣어 주세요');
+  const lock = LockService.getScriptLock(); lock.waitLock(10000);
+  try {
+    const sh = rateSheet_();
+    const n = sh.getLastRow() - 1;
+    const skus = n > 0 ? sh.getRange(2, 1, n, 1).getValues().map(function (r) { return String(r[0]).trim(); }) : [];
+    const i = skus.indexOf(sku);
+    if (v === null) { if (i >= 0) sh.deleteRow(i + 2); }
+    else if (i >= 0) sh.getRange(i + 2, 2, 1, 2).setValues([[v, new Date()]]);
+    else sh.appendRow([text_(sku), v, new Date()]);
+  } finally { lock.releaseLock(); }
+  return rates_();
 }
 
 function dataKey_() {
