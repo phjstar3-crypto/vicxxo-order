@@ -83,7 +83,11 @@
     if (!/^SKU-[A-Z0-9]{8}$/i.test(String(sku || ""))) return `<span class="doc-thumb"></span>`;
     const v = window.PRODUCT_IMAGES_VERSION ? `?v=${window.PRODUCT_IMAGES_VERSION}` : "";
     const synced = (window.PRODUCT_IMAGE_URLS || {})[sku];   // 삼묘오피스에서 동기화한 드라이브 사진
-    return `<img class="doc-thumb" src="${synced ? esc(synced) : `images/${esc(sku)}.jpg${v}`}" alt="" loading="lazy" onerror="this.style.visibility='hidden'">`;
+    const repo = `images/${esc(sku)}.jpg${v}`;
+    // 드라이브 사진이 안 뜨면 GitHub images/ 사진으로 한 번 더, 그것도 없으면 빈 칸
+    return synced
+      ? `<img class="doc-thumb" src="${esc(synced)}" data-fb="${repo}" alt="" loading="lazy" onerror="if(this.dataset.fb){this.src=this.dataset.fb;this.removeAttribute('data-fb')}else{this.style.visibility='hidden'}">`
+      : `<img class="doc-thumb" src="${repo}" alt="" loading="lazy" onerror="this.style.visibility='hidden'">`;
   }
 
   // ---------- 수정 요청: 지금 발주(a)와 요청한 내용(b) 비교 ----------

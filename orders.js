@@ -37,10 +37,28 @@
       state.orders = list.slice().sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
       render();
       if (!quiet) toast(`발주 ${state.orders.length}건을 불러왔어요`);
+      if (ADMIN) loadImages();
     } catch (err) {
       if (ADMIN && /관리자 키/.test(err.message)) { logout(true); openGate(err.message); }
       else toast(err.message);
     } finally { btn.disabled = false; }
+  }
+
+  // 관리자 화면: 삼묘오피스에서 동기화한 드라이브 사진 목록을 한 번 불러와 주문서에 써요
+  // (GitHub images/ 폴더에 없는 새 상품도 사진이 보이도록). 거래처 화면은 로그인할 때 이미 받아요.
+  let imagesLoaded = false;
+  async function loadImages() {
+    if (imagesLoaded || !state.key) return;
+    imagesLoaded = true;
+    try {
+      const imgs = await API.catalogImages(state.key);
+      const urls = {};
+      for (const [sku, id] of Object.entries(imgs || {})) {
+        if (/^[\w-]{10,}$/.test(String(id))) urls[sku] = `https://lh3.googleusercontent.com/d/${encodeURIComponent(id)}=w300`;
+      }
+      window.PRODUCT_IMAGE_URLS = Object.assign({}, window.PRODUCT_IMAGE_URLS || {}, urls);
+      if (Object.keys(urls).length) render();
+    } catch { imagesLoaded = false; }
   }
 
   // ---- 목록 ----
