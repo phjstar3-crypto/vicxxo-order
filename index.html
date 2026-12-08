@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>삼묘상점 굿즈 주문하기 (빅쏘갤러리 전용)</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <img class="logo-img" src="images/logo.png" alt="삼묘상점" />
+      <div>
+        <h1 id="shopTitle">삼묘상점 굿즈 주문하기 (빅쏘갤러리 전용)</h1>
+        <p class="sub">상품 기준일 <span id="updatedAt"></span> · 결제 없이 주문 상품만 선택해 보내주세요</p>
+      </div>
+      <nav class="top-actions">
+        <a class="top-link" href="orders.html">발주 내역 <span aria-hidden="true">›</span></a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="layout">
+    <section class="catalog">
+      <div id="catalogHead" class="catalog-head">
+        <div class="filters">
+          <input id="search" type="search" placeholder="상품명 또는 SKU 검색" autocomplete="off" />
+        </div>
+        <nav id="categories" class="chips" aria-label="카테고리"></nav>
+        <p id="resultCount" class="muted"></p>
+      </div>
+      <div id="productList"></div>
+    </section>
+
+    <aside id="cart" class="cart">
+      <div class="cart-head">
+        <h2>주문 목록</h2>
+        <button id="clearCart" class="link" type="button">전체 비우기</button>
+      </div>
+      <div id="cartItems" class="cart-items"></div>
+      <div class="totals">
+        <div><span>품목 / 수량</span><strong id="totalLines">0종 / 0개</strong></div>
+        <div class="muted-row"><span>소비자가 합계</span><span id="retailTotal">0원</span></div>
+        <div class="grand"><span id="amountLabel">총 합계</span><strong id="totalAmount">0원</strong></div>
+        <p id="minNotice" class="warn" hidden></p>
+      </div>
+
+      <form id="orderForm" class="order-form" autocomplete="on">
+        <h3>주문 정보</h3>
+        <label>업체명 *<input name="company" required /></label>
+        <label>담당자 *<input name="person" required /></label>
+        <label>연락처 *<input name="phone" type="tel" required /></label>
+        <label>배송지<input name="address" /></label>
+        <label>희망 출고일<input name="date" type="date" /></label>
+        <label>요청사항<textarea name="memo" rows="2"></textarea></label>
+        <div class="actions">
+          <button type="submit" class="primary">주문서 만들기</button>
+        </div>
+      </form>
+    </aside>
+  </main>
+
+  <button id="cartFab" class="cart-fab" type="button">주문 목록 <span id="fabCount">0</span></button>
+
+  <dialog id="orderDialog" class="order-dialog">
+    <button id="closeDialog" type="button" class="dialog-x" aria-label="닫기">✕</button>
+    <div id="orderReview">
+      <h2>주문서</h2>
+      <p class="muted">내용을 확인한 뒤 <b>발주하기</b>를 눌러 주세요. 복사하거나 구글 시트로 내보내 보관할 수도 있어요.</p>
+      <pre id="orderText"></pre>
+      <div class="actions three">
+        <button id="copyOrder" type="button">주문서 복사</button>
+        <button id="exportSheet" type="button">구글 시트 내보내기</button>
+        <button id="placeOrder" type="button" class="primary">발주하기</button>
+      </div>
+    </div>
+    <div id="orderDone" class="done" hidden>
+      <div class="done-icon" aria-hidden="true">
+        <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5 10 17.5 19 7.5"/></svg>
+      </div>
+      <h2>발주가 접수됐어요</h2>
+      <p id="doneText" class="done-text"></p>
+      <p class="muted">삼묘상점에서 확인한 뒤 연락드릴게요.</p>
+      <div class="actions">
+        <a id="doneView" class="button" href="orders.html">발주 내역 보기</a>
+        <button id="doneClose" type="button" class="primary">확인</button>
+      </div>
+    </div>
+  </dialog>
+
+  <dialog id="zoomDialog" class="zoom">
+    <img id="zoomImg" alt="" />
+    <p id="zoomName"></p>
+  </dialog>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script src="config.js"></script>
+  <script src="data/locked.js"></script>
+  <script src="data/images.js"></script>
+  <script src="data/discontinued.js"></script>
+  <script src="data/new.js"></script>
+  <!-- 비밀번호가 맞으면 아래 순서대로 불러와요 -->
+  <script src="gate.js" data-next="order-doc.js excel.js api.js app.js"></script>
+</body>
+</html>
