@@ -347,3 +347,9 @@ pre {
 .acct-name.preview { color: #1e4d76; background: #e9f0f7; padding: 6px 10px; border-radius: 999px; font-size: 13px; }
 .preview-note { background: #e9f0f7; color: #1e4d76; text-align: center; font-size: 13px; padding: 8px 16px; }
 @media (max-width: 700px) { .acct-name.preview { display: inline; } }
+
+/* 임시 저장 */
+.draft-actions button { flex: 1; }
+.draft-actions #saveDraft { flex: 0 0 auto; min-width: 110px; }
+.draft-note { margin: 10px 2px 0; font-size: 12px; line-height: 1.6; color: var(--muted); }
+.draft-note b { color: var(--text); font-weight: 600; }

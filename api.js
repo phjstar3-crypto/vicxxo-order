@@ -43,6 +43,10 @@
     async submitOrder(order) { return (await partner("order", { order })).order; },
     /** 내 발주만 */
     async myOrders() { return (await partner("myOrders", {})).orders; },
+    /** 고르던 상품 임시 저장 → 저장 시각 */
+    async saveDraft(draft) { return (await partner("saveDraft", { draft })).savedAt; },
+    /** 임시 저장한 내용 (없으면 null) */
+    async getDraft() { return (await partner("getDraft", {})).draft; },
 
     // ---- 관리자 ----
     async verifyKey(key) { await call("auth", { key }); return true; },

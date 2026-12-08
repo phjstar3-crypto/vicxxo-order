@@ -54,9 +54,11 @@
         <label>배송지<input name="address" /></label>
         <label>희망 출고일<input name="date" type="date" /></label>
         <label>요청사항<textarea name="memo" rows="2"></textarea></label>
-        <div class="actions">
+        <div class="actions draft-actions">
+          <button id="saveDraft" type="button">임시 저장</button>
           <button type="submit" class="primary">주문서 만들기</button>
         </div>
+        <p id="draftNote" class="draft-note">창을 닫으면 자동으로 로그아웃되고 담은 상품도 사라져요. 나중에 이어서 고르려면 <b>임시 저장</b>을 눌러 주세요.</p>
       </form>
     </aside>
   </main>

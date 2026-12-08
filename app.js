@@ -36,14 +36,14 @@
 
   function loadCart() {
     try {
-      const raw = JSON.parse(localStorage.getItem(CART_KEY) || "{}");
+      const raw = JSON.parse(sessionStorage.getItem(CART_KEY) || "{}");
       const out = {};
       for (const [sku, qty] of Object.entries(raw)) if (bySku.has(sku) && qty > 0) out[sku] = qty;
       return out;
     } catch { return {}; }
   }
   function saveCart() {
-    try { localStorage.setItem(CART_KEY, JSON.stringify(state.cart)); } catch {}
+    try { sessionStorage.setItem(CART_KEY, JSON.stringify(state.cart)); } catch {}
   }
 
   // ---- 유틸 ----
@@ -306,7 +306,7 @@
     // 주문 정보 입력값 기억
     const form = $("#orderForm");
     try {
-      const saved = JSON.parse(localStorage.getItem(FORM_KEY) || "{}");
+      const saved = JSON.parse(sessionStorage.getItem(FORM_KEY) || "{}");
       for (const [k, v] of Object.entries(saved)) if (form.elements[k]) form.elements[k].value = v;
     } catch {}
     // 로그인한 거래처 정보로 채워요 (업체명은 가입한 이름으로 고정)
@@ -319,7 +319,7 @@
     }
     form.addEventListener("input", () => {
       const { company, person, phone, address } = Object.fromEntries(new FormData(form));
-      try { localStorage.setItem(FORM_KEY, JSON.stringify({ company, person, phone, address })); } catch {}
+      try { sessionStorage.setItem(FORM_KEY, JSON.stringify({ company, person, phone, address })); } catch {}
     });
 
     let current = null; // 주문서 창에 띄운 주문
@@ -358,14 +358,53 @@
         $("#doneView").href = `orders.html#${encodeURIComponent(saved.id)}`;
         showReview(false);
         state.cart = {}; saveCart(); renderList(); renderCart();
+        $("#draftNote").innerHTML = DRAFT_HINT; // 발주하면 임시 저장은 지워져요
       } catch (err) {
         toast(err.message || "발주하지 못했어요. 잠시 후 다시 시도해 주세요");
       }
     });
+    // 4) 임시 저장 — 고르던 상품과 주문 정보를 구글 시트에 저장 (다음 로그인 때 자동으로 불러와요)
+    $("#saveDraft").addEventListener("click", async (ev) => {
+      if (window.Session && window.Session.preview) { toast("관리자 미리보기에서는 임시 저장할 수 없어요"); return; }
+      if (!Object.keys(state.cart).length) { toast("담은 상품이 없어요"); return; }
+      const { person, phone, address, date, memo } = Object.fromEntries(new FormData(form));
+      try {
+        const at = await busy(ev.currentTarget, "저장 중…", () => window.OrderAPI.saveDraft({ cart: state.cart, form: { person, phone, address, date, memo } }));
+        showDraftNote(at);
+        toast("임시 저장했어요. 다음에 로그인하면 이어서 고를 수 있어요");
+      } catch (err) { toast(err.message || "임시 저장하지 못했어요"); }
+    });
+
     $("#doneClose").addEventListener("click", () => $("#orderDialog").close());
     $("#closeDialog").addEventListener("click", () => $("#orderDialog").close());
     $("#zoomDialog").addEventListener("click", () => $("#zoomDialog").close());
     $("#cartFab").addEventListener("click", () => $("#cart").scrollIntoView({ behavior: "smooth" }));
+  }
+
+  // ---- 임시 저장 불러오기 ----
+  const DRAFT_HINT = $("#draftNote").innerHTML;
+  function showDraftNote(iso) {
+    const t = iso ? new Date(iso).toLocaleString("ko-KR", { month: "numeric", day: "numeric", hour: "numeric", minute: "2-digit" }) : "";
+    $("#draftNote").innerHTML = `<b>임시 저장됨</b> · ${esc(t)}<br>상품을 더 고른 뒤에는 다시 <b>임시 저장</b>을 눌러 주세요.`;
+  }
+  async function restoreDraft() {
+    if (!window.Session || window.Session.preview || !window.Session.token || !window.OrderAPI) return;
+    try {
+      const d = await window.OrderAPI.getDraft();
+      if (!d) return;
+      showDraftNote(d.savedAt);
+      if (Object.keys(state.cart).length) return; // 이미 고르고 있던 게 있으면 덮어쓰지 않아요
+      const cart = {};
+      let gone = 0;
+      for (const [sku, qty] of Object.entries(d.cart || {})) {
+        if (bySku.has(sku) && qty > 0) cart[sku] = Math.min(MAX_QTY, Math.floor(qty)); else gone++;
+      }
+      const form = $("#orderForm");
+      for (const [k, v] of Object.entries(d.form || {})) if (v && form.elements[k] && !form.elements[k].readOnly) form.elements[k].value = v;
+      if (!Object.keys(cart).length) return;
+      state.cart = cart; saveCart(); renderList(); renderCart();
+      toast(`임시 저장한 상품 ${Object.keys(cart).length}종을 불러왔어요${gone ? ` (판매가 끝난 ${gone}종은 빠졌어요)` : ""}`);
+    } catch {}
   }
 
   // ---- 시작 ----
@@ -374,4 +413,5 @@
   $("#updatedAt").textContent = window.PRODUCTS_UPDATED_AT || "-";
   $("#amountLabel").textContent = RATE < 1 ? "총 합계 (사입가)" : "총 합계";
   renderChips(); renderList(); renderCart(); bind();
+  restoreDraft();
 })();

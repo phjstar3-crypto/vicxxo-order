@@ -8,6 +8,7 @@
  *  - logout   : 로그아웃
  *  - order    : 발주하기 ('발주 기록' 시트에 한 줄, 발주번호 발급)
  *  - myOrders : 내 발주만 조회
+ *  - saveDraft / getDraft : 고르던 상품 임시 저장 · 불러오기 (발주하면 지워져요)
  * 관리자 (ADMIN_KEY 필요)
  *  - auth, adminOrders, adminData(주문 화면 미리보기), status(확인 전/확인 완료/발송 완료), accounts, setAccount(승인/정지), resetPassword
  *
@@ -25,6 +26,7 @@ const STATUS_LABEL = { new: '확인 전', confirmed: '확인 완료', shipped: '
 const ACC_HEADERS = ['아이디', '업체명', '담당자', '연락처', '상태', '가입일시', '승인일시', '메모', '(비밀번호 확인용 1)', '(비밀번호 확인용 2)'];
 const AC = { id: 1, company: 2, person: 3, phone: 4, status: 5, at: 6, approvedAt: 7, memo: 8, salt: 9, hash: 10 };
 const ACC_LABEL = { pending: '승인 대기', approved: '승인', stopped: '정지' };
+const DRAFT_SHEET = '임시 저장';
 const TOKEN_DAYS = 180;
 const TZ = 'Asia/Seoul';
 
@@ -40,6 +42,8 @@ function doPost(e) {
       case 'logout':   PropertiesService.getScriptProperties().deleteProperty('tok:' + String(req.token || '')); return json_({ ok: true });
       case 'order':    return json_({ ok: true, order: saveOrder_(session_(req.token), req.order) });
       case 'myOrders': { const a = session_(req.token); return json_({ ok: true, orders: listOrders_().filter(function (o) { return o.accountId === a.id; }) }); }
+      case 'saveDraft': return json_({ ok: true, savedAt: saveDraft_(session_(req.token), req.draft) });
+      case 'getDraft':  return json_({ ok: true, draft: getDraft_(session_(req.token)) });
 
       case 'auth':          auth_(req.key); return json_({ ok: true });
       case 'adminOrders':   auth_(req.key); return json_({ ok: true, orders: listOrders_() });
@@ -266,10 +270,59 @@ function saveOrder_(acc, order) {
       text_(customer.company), text_(customer.person), text_(customer.phone),
       Number(t.kinds) || 0, Number(t.qty) || 0, Number(t.amount) || 0, '', text_(json), text_(acc.id),
     ]);
+    deleteDraft_(acc);
     return o;
   } finally {
     lock.releaseLock();
   }
+}
+
+// ---------- 임시 저장 (거래처별 한 줄, 숨긴 시트) ----------
+function draftSheet_() {
+  const ss = book_();
+  let sh = ss.getSheetByName(DRAFT_SHEET);
+  if (!sh) {
+    sh = ss.insertSheet(DRAFT_SHEET);
+    sh.getRange(1, 1, 1, 3).setValues([['거래처 아이디', '저장일시', '데이터 (수정하지 마세요)']]).setFontWeight('bold');
+    sh.setFrozenRows(1);
+    sh.hideSheet();
+  }
+  return sh;
+}
+function draftRow_(sh, id) {
+  const last = sh.getLastRow();
+  if (last < 2) return 0;
+  const ids = sh.getRange(2, 1, last - 1, 1).getValues();
+  for (let i = 0; i < ids.length; i++) if (String(ids[i][0]) === id) return i + 2;
+  return 0;
+}
+function saveDraft_(acc, draft) {
+  if (!draft || typeof draft !== 'object' || typeof draft.cart !== 'object') throw new Error('저장할 내용이 없어요');
+  const json = JSON.stringify({ cart: draft.cart, form: draft.form || {} });
+  if (json.length > 45000) throw new Error('임시 저장 내용이 너무 길어요');
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const sh = draftSheet_(), now = new Date();
+    const row = draftRow_(sh, acc.id);
+    if (row) sh.getRange(row, 2, 1, 2).setValues([[now, text_(json)]]);
+    else sh.appendRow([text_(acc.id), now, text_(json)]);
+    return now.toISOString();
+  } finally { lock.releaseLock(); }
+}
+function getDraft_(acc) {
+  const sh = draftSheet_(), row = draftRow_(sh, acc.id);
+  if (!row) return null;
+  const v = sh.getRange(row, 2, 1, 2).getValues()[0];
+  try {
+    const d = JSON.parse(v[1]);
+    d.savedAt = v[0] instanceof Date ? v[0].toISOString() : '';
+    return d;
+  } catch (e) { return null; }
+}
+function deleteDraft_(acc) {
+  const sh = draftSheet_(), row = draftRow_(sh, acc.id);
+  if (row) sh.deleteRow(row);
 }
 
 function rows_() {

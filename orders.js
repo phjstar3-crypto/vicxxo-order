@@ -13,7 +13,7 @@
   const { esc, won, num } = D;
 
   const state = { orders: [], sel: null, filter: "all", q: "", key: "" };
-  if (ADMIN) try { state.key = localStorage.getItem(KEY_STORE) || ""; } catch {}
+  if (ADMIN) try { state.key = sessionStorage.getItem(KEY_STORE) || ""; localStorage.removeItem(KEY_STORE); } catch {}
   const STATUS_TEXT = { new: "접수됨 · 확인 전", confirmed: "확인 완료", shipped: "발송 완료" };
   const ROW_TEXT = { new: "확인 전", confirmed: "확인 완료", shipped: "발송 완료" };
   const rowCls = (o) => ({ confirmed: "ok", shipped: "ship" })[o.status] || "new";
@@ -138,7 +138,7 @@
     try {
       await API.verifyKey(key);
       state.key = key;
-      try { localStorage.setItem(KEY_STORE, key); } catch {}
+      try { sessionStorage.setItem(KEY_STORE, key); } catch {}
       $("#gate").close();
       document.dispatchEvent(new CustomEvent("admin-key", { detail: key }));
       load({ quiet: true });
@@ -149,7 +149,7 @@
   }
   function logout(silent) {
     state.key = "";
-    try { localStorage.removeItem(KEY_STORE); } catch {}
+    try { sessionStorage.removeItem(KEY_STORE); } catch {}
     state.orders = []; render();
     document.dispatchEvent(new CustomEvent("admin-key", { detail: "" }));
     if (!silent) location.href = "./"; // 로그아웃하면 첫 로그인 화면으로

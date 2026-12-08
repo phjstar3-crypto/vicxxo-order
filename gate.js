@@ -1,7 +1,7 @@
 // 거래처 로그인 화면 — 가입 신청 → 삼묘상점 승인 → 자기 아이디·비밀번호로 로그인
 // 로그인하면 구글 시트(Apps Script)가 로그인 토큰과 상품 데이터 열쇠를 줘요.
 // 열쇠로 data/locked.js 를 풀어 window.PRODUCTS_RAW 등에 넣고, data-next 의 스크립트를 차례로 불러옵니다.
-// 한 번 로그인하면 이 기기에서는 다시 묻지 않아요 (로그아웃하거나 계정이 정지되면 다시 물어요).
+// 창(탭)을 닫으면 자동으로 로그아웃돼요. 계정이 정지되면 바로 로그인 화면으로 돌아가요.
 (function () {
   "use strict";
   const me = document.currentScript;
@@ -17,9 +17,10 @@
   // ---- 로그인 정보 (다른 스크립트도 씀: window.Session) ----
   const Session = {
     preview: false,
-    get() { try { return JSON.parse(localStorage.getItem(STORE) || "null"); } catch { return null; } },
-    set(s) { try { localStorage.setItem(STORE, JSON.stringify(s)); } catch {} },
-    clear() { try { localStorage.removeItem(STORE); } catch {} },
+    // sessionStorage: 창(탭)을 닫으면 지워져서 자동으로 로그아웃돼요
+    get() { try { return JSON.parse(sessionStorage.getItem(STORE) || "null"); } catch { return null; } },
+    set(s) { try { sessionStorage.setItem(STORE, JSON.stringify(s)); } catch {} },
+    clear() { try { for (const k of [STORE, "samyo-wholesale-cart", "samyo-wholesale-form"]) sessionStorage.removeItem(k); } catch {} },
     get token() { return (this.get() || {}).token || ""; },
     get account() { return (this.get() || {}).account || null; },
     async logout() {
@@ -202,6 +203,8 @@
 
   async function start() {
     document.documentElement.classList.add("locked");
+    // 예전에 이 기기에 남겨 두던 로그인 정보는 지워요 (지금은 창을 닫으면 로그아웃)
+    try { for (const k of ["samyo-session", "samyo-admin-key", "samyo-wholesale-cart", "samyo-wholesale-form"]) localStorage.removeItem(k); } catch {}
     if (!ENDPOINT) { message("아직 준비 중이에요. 삼묘상점에 문의해 주세요."); return; }
     if (NEEDS_DATA && (!L || !window.crypto?.subtle)) {
       message(!L ? "데이터를 불러오지 못했어요." : "이 브라우저에서는 열 수 없어요. 크롬이나 사파리로 열어 주세요.");
@@ -211,7 +214,7 @@
     // 거래처로 로그인하지 않았는데 이 기기에 관리자 키가 있으면
     async function tryPreview() {
       let key = "";
-      try { key = localStorage.getItem("samyo-admin-key") || ""; } catch {}
+      try { key = sessionStorage.getItem("samyo-admin-key") || ""; } catch {}
       if (!NEEDS_DATA || !key) return false;
       try {
         const r = await call("adminData", { key });
