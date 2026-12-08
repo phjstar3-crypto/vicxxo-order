@@ -100,6 +100,9 @@
   #site-gate .swap button{border:0;background:none;color:#1e4d76;font:inherit;font-weight:700;cursor:pointer;padding:4px}
   #site-gate .two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}
   #site-gate .hint{font-size:12px;color:#9aa1aa;margin:-2px 0 2px}
+  #site-gate .admin-in{margin:18px 0 0;padding-top:14px;border-top:1px solid #f0efed;font-size:13px}
+  #site-gate .admin-in a{color:#9aa1aa;text-decoration:none;padding:6px}
+  #site-gate .admin-in a:hover{color:#1e4d76;text-decoration:underline}
   #site-gate .okbox{background:#e8f7ef;color:#11804c;border-radius:14px;padding:16px;font-size:14px;line-height:1.6;margin:4px 0 0}`;
 
   let box;
@@ -122,7 +125,8 @@
         <button class="go" type="submit">로그인</button>
         <p class="err" role="alert">${esc(msg || "")}</p>
       </form>
-      <p class="swap">처음이신가요? <button type="button" data-to="signup">가입 신청</button></p>`);
+      <p class="swap">처음이신가요? <button type="button" data-to="signup">가입 신청</button></p>
+      <p class="admin-in"><a href="admin.html">삼묘상점 관리자 로그인</a></p>`);
     const form = b.querySelector("form"), btn = b.querySelector(".go"), err = b.querySelector(".err");
     b.querySelector("[data-to]").addEventListener("click", () => showSignup());
     form.elements.loginId.focus();
