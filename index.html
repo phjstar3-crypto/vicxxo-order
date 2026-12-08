@@ -67,7 +67,10 @@
     </aside>
   </main>
 
-  <button id="cartFab" class="cart-fab" type="button">주문 목록 <span id="fabCount">0</span></button>
+  <div class="fabs">
+    <button id="topFab" class="top-fab" type="button" aria-label="맨 위로" title="맨 위로" hidden>↑</button>
+    <button id="cartFab" class="cart-fab" type="button">주문 목록 <span id="fabCount">0</span></button>
+  </div>
 
   <dialog id="orderDialog" class="order-dialog">
     <button id="closeDialog" type="button" class="dialog-x" aria-label="닫기">✕</button>

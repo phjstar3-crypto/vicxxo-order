@@ -409,6 +409,12 @@
     $("#closeDialog").addEventListener("click", () => $("#orderDialog").close());
     $("#zoomDialog").addEventListener("click", () => $("#zoomDialog").close());
     $("#cartFab").addEventListener("click", () => $("#cart").scrollIntoView({ behavior: "smooth" }));
+    // 맨 위로: 조금 내려가면 나타나요
+    const topFab = $("#topFab");
+    const syncTopFab = () => { topFab.hidden = window.scrollY < 400; };
+    window.addEventListener("scroll", syncTopFab, { passive: true });
+    syncTopFab();
+    topFab.addEventListener("click", () => window.scrollTo({ top: 0, behavior: "smooth" }));
   }
 
   // ---- 발주 수정 모드 (?edit=발주번호) ----
