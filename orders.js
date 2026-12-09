@@ -143,6 +143,7 @@
       t.textContent = st === "confirmed" ? "확인 취소" : "확인 완료로 표시";
       t.className = st === "confirmed" ? "" : "confirm";
       $("#shipBtn").hidden = shipped;
+      $("#shipPreview").hidden = shipped;
       $("#shipDone").hidden = !shipped;
     } else {
       const e = $("#editBtn");
@@ -338,17 +339,18 @@
       .map((s) => String(s || "").trim()).filter(Boolean).join(" · ").slice(0, 60);
   }
   const hex = (s) => [...new TextEncoder().encode(s)].map((b) => b.toString(16).padStart(2, "0")).join("");
-  function shipCode(o) {
+  function shipCode(o, view) {
     const label = shipLabel(o);
-    return `ship-${String(o.id).replace(/[^0-9A-Za-z-]/g, "")}-${shipLines(o).map(([s, q]) => `${s}-${q}`).join("-")}${label ? `-m${hex(label)}` : ""}`;
+    return `ship${view ? "v" : ""}-${String(o.id).replace(/[^0-9A-Za-z-]/g, "")}-${shipLines(o).map(([s, q]) => `${s}-${q}`).join("-")}${label ? `-m${hex(label)}` : ""}`;
   }
   // claude.ai 는 약 128자보다 긴 #주소를 삼묘오피스에 넘겨주지 않아요.
   // 길면 출고 정보를 클립보드에 복사하고 짧은 주소(#ship-발주번호-p)로 열어, 삼묘오피스에서 붙여 넣게 해요.
   const HASH_MAX = 120;
-  function openOffice(o) {
+  // view = true: 출고 후 미리보기 (#shipv-…) — 삼묘오피스가 재고만 보여 주고 반영하지 않아요
+  function openOffice(o, view) {
     const base = String(window.ORDER_CONFIG.officeUrl || "").split("#")[0];
     if (!base) { toast("config.js 에 삼묘오피스 주소(officeUrl)를 넣어 주세요"); return null; }
-    const code = shipCode(o);
+    const code = shipCode(o, view);
     if (code.length <= HASH_MAX) return window.open(`${base}#${code}`, "_blank", "noopener");
     // 새 탭을 열기 전에 복사해야 해요 (창이 바뀌면 복사가 막혀요)
     let copied;
@@ -357,7 +359,7 @@
       () => toast("출고 정보를 복사했어요. 삼묘오피스 창에서 Ctrl+V 로 붙여 넣어 주세요", 6000),
       () => showShipCode(code)
     );
-    return window.open(`${base}#ship-${String(o.id).replace(/[^0-9A-Za-z-]/g, "")}-p`, "_blank", "noopener");
+    return window.open(`${base}#ship${view ? "v" : ""}-${String(o.id).replace(/[^0-9A-Za-z-]/g, "")}-p`, "_blank", "noopener");
   }
   // 자동 복사가 막혔을 때: 출고 정보를 보여 주고 직접 복사하게 해요
   function showShipCode(code) {
@@ -396,6 +398,11 @@
       if (/관리자 키/.test(err.message)) { logout(true); openGate(err.message); }
       else toast(err.message);
     } finally { btn.disabled = false; }
+  });
+  on("#shipPreview", "click", () => {
+    const o = state.orders.find((x) => x.id === state.sel); if (!o) return;
+    if (!shipLines(o).length) { toast("재고현황판 SKU가 있는 상품이 없어요"); return; }
+    openOffice(o, true);
   });
   on("#shipAgain", "click", () => {
     const o = state.orders.find((x) => x.id === state.sel); if (o) openOffice(o);
