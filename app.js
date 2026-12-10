@@ -2,7 +2,9 @@
   "use strict";
 
   const CFG = window.ORDER_CONFIG || {};
-  const RATE = CFG.wholesaleRate > 0 ? CFG.wholesaleRate : 1;
+  // 사입가 비율: 로그인한 거래처 등급의 비율 (gate.js 가 넣어 줘요). 없으면 config.js 기본값
+  const RATE = window.BASE_RATE > 0 ? window.BASE_RATE : (CFG.wholesaleRate > 0 ? CFG.wholesaleRate : 1);
+  const GRADE = window.PRICE_GRADE || "";
   const CART_KEY = "samyo-wholesale-cart";
   const FORM_KEY = "samyo-wholesale-form";
   const EDIT_KEY = "samyo-edit"; // 발주 내역에서 '수정하기'를 누르면 orders.js 가 넣어 둬요
@@ -133,7 +135,7 @@
     d.innerHTML = `<form method="dialog" class="rate-card">
       <h2>사입가 비율</h2>
       <p class="rate-name"></p>
-      <p class="rate-hint">소비자가의 몇 %로 사입할지 정해 주세요. 거래처 주문 화면에 바로 적용돼요.</p>
+      <p class="rate-hint">${GRADE ? `<b>${esc(GRADE)}</b> 등급 거래처에만 적용돼요. ` : ""}소비자가의 몇 %로 사입할지 정해 주세요. 거래처 주문 화면에 바로 적용돼요.</p>
       <div class="rate-presets" role="group" aria-label="자주 쓰는 비율">
         ${[40, 50, 60, 70].map((n) => `<button type="button" data-p="${n}">${n}%</button>`).join("")}
       </div>
@@ -141,7 +143,7 @@
       <p class="rate-preview"></p>
       <p class="rate-err warn" hidden></p>
       <div class="actions">
-        <button type="button" class="rate-reset link">기본 비율(${pct(RATE)}%)로</button>
+        <button type="button" class="rate-reset link">${GRADE ? "등급" : "기본"} 비율(${pct(RATE)}%)로</button>
         <span class="sp"></span>
         <button type="button" class="rate-cancel">취소</button>
         <button type="button" class="rate-ok primary">저장</button>
@@ -170,10 +172,10 @@
       if (!key) { err.textContent = "관리자 로그인이 풀렸어요. 관리자 화면에서 다시 로그인해 주세요."; err.hidden = false; return; }
       await busy(btn, "저장 중…", async () => {
         try {
-          RATES = (await window.OrderAPI.setRate(sku, rate, key)) || {};
+          RATES = (await window.OrderAPI.setRate(sku, rate, key, GRADE)) || {};
           applyRates();
           d.close();
-          toast(rate === "" ? "기본 비율로 되돌렸어요" : `사입가를 소비자가의 ${pct(rate)}%로 바꿨어요`);
+          toast(rate === "" ? `${GRADE ? "등급" : "기본"} 비율로 되돌렸어요` : `${GRADE ? GRADE + " 등급 " : ""}사입가를 소비자가의 ${pct(rate)}%로 바꿨어요`);
         } catch (e) {
           err.textContent = /알 수 없는 요청/.test(e.message) ? "Apps Script를 새 버전으로 배포해야 써요" : e.message;
           err.hidden = false;

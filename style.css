@@ -457,4 +457,6 @@ pre {
   .fabs { right: 12px; bottom: 12px; }
   .top-fab { width: 48px; height: 48px; font-size: 20px; }
   .fabs .cart-fab { height: 48px; padding: 0 18px; }
-}
+}/* 관리자 미리보기: 어느 등급 가격으로 볼지 */
+.grade-pick { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: #1e4d76; font-weight: 600; }
+.grade-pick select { height: 34px; border-radius: 10px; border: 1px solid #c9d7e6; background: #fff; color: #1e4d76; font: inherit; padding: 0 8px; }

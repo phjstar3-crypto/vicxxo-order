@@ -61,9 +61,14 @@
     async resolveRequest(id, accept, key) { return (await call("resolveRequest", { id, accept, key })).order; },
     /** 발주 삭제 (구글 시트의 숨긴 '삭제된 발주' 시트로 옮겨져요) */
     async deleteOrder(id, key) { await call("deleteOrder", { id, key }); return true; },
-    /** 제품별 사입가 비율 (rate = 소비자가 대비 0.01~1, "" 이면 기본 비율로) → 바뀐 전체 비율 */
-    async setRate(sku, rate, key) { return (await call("setRate", { sku, rate, key })).rates; },
-    async accounts(key) { return (await call("accounts", { key })).accounts; },
+    /** 등급별 제품 사입가 비율 (rate = 소비자가 대비 0.01~1, "" 이면 등급 비율로) → 그 등급의 바뀐 전체 비율 */
+    async setRate(sku, rate, key, grade) { return (await call("setRate", { sku, rate, key, grade })).rates; },
+    /** { accounts, grades } */
+    async accounts(key) { const r = await call("accounts", { key }); return { accounts: r.accounts, grades: r.grades || [] }; },
+    /** 거래처 등급 바꾸기 → 바뀐 거래처 */
+    async setGrade(id, grade, key) { return (await call("setGrade", { id, grade, key })).account; },
+    /** 등급 목록 저장 [{ name, rate, isDefault, from }] → 저장된 등급 목록 */
+    async saveGrades(grades, key) { return (await call("saveGrades", { grades, key })).grades; },
     /** status = "pending" | "approved" | "stopped" */
     async setAccount(id, status, key) { return (await call("setAccount", { id, status, key })).account; },
     /** 임시 비밀번호를 만들어 돌려줘요 */

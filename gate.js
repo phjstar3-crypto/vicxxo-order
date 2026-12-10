@@ -74,6 +74,19 @@
       const wrap = document.createElement("span");
       wrap.className = "acct";
       wrap.innerHTML = `<span class="acct-name preview">관리자 미리보기</span><a class="top-link blue" href="admin.html">관리자 화면 ›</a>`;
+      const gs = window.PREVIEW_GRADES || [];
+      if (gs.length) {
+        // 어느 등급 거래처가 보는 가격으로 볼지 골라요
+        const lab = document.createElement("label");
+        lab.className = "grade-pick";
+        lab.innerHTML = `<span>등급</span><select aria-label="미리보기 등급">${gs.map((g) =>
+          `<option value="${esc(g.name)}"${g.name === window.PRICE_GRADE ? " selected" : ""}>${esc(g.name)} (${Math.round(g.rate * 100)}%)</option>`).join("")}</select>`;
+        lab.querySelector("select").addEventListener("change", (e) => {
+          try { sessionStorage.setItem(GRADE_KEY, e.target.value); } catch {}
+          location.reload();
+        });
+        wrap.prepend(lab);
+      }
       nav.replaceChildren(wrap);
     }
     const note = document.createElement("div");
@@ -109,9 +122,28 @@
       img.dataset.fb = "1"; img.src = alt; e.stopPropagation();
     }, true);
   }
+  // ---- 사입가 등급 ----
+  // 거래처: pricing = { grade, rate, rates } — 내 등급의 비율과 등급별 제품 비율
+  // 관리자 미리보기: pricing = { grades: [{ name, rate }], table: { 등급: { SKU: 비율 } } } — 보고 싶은 등급을 골라요
+  const GRADE_KEY = "samyo-preview-grade";
+  function applyPricing(pr) {
+    window.PRODUCT_RATES = {}; window.BASE_RATE = 0; window.PRICE_GRADE = "";
+    if (!pr) return;
+    if (Array.isArray(pr.grades) && pr.grades.length) {
+      let want = "";
+      try { want = sessionStorage.getItem(GRADE_KEY) || ""; } catch {}
+      const g = pr.grades.find((x) => x.name === want) || pr.grades[0];
+      window.PREVIEW_GRADES = pr.grades;
+      window.PRICE_GRADE = g.name; window.BASE_RATE = g.rate;
+      window.PRODUCT_RATES = (pr.table && pr.table[g.name]) || {};
+    } else {
+      window.PRICE_GRADE = pr.grade || ""; window.BASE_RATE = pr.rate > 0 ? pr.rate : 0;
+      window.PRODUCT_RATES = pr.rates || {};
+    }
+  }
   async function enter(s) {
-    // 제품별 사입가 비율 (관리자가 주문 화면에서 바꾼 것) — SKU: 소비자가 대비 비율
-    window.PRODUCT_RATES = (s.catalog && s.catalog.rates) || {};
+    // 사입가 비율: 등급 비율 + 등급별 제품 비율 (관리자가 주문 화면에서 바꾼 것)
+    applyPricing(s.pricing);
     if (okCatalog(s.catalog)) applyCatalog(s.catalog);
     else if (NEEDS_DATA) {
       const data = await decrypt(s.dataKey);
@@ -182,7 +214,7 @@
       btn.disabled = true; btn.textContent = "확인 중…"; err.textContent = "";
       try {
         const r = await call("login", { loginId: form.elements.loginId.value.trim(), password: form.elements.password.value });
-        const s = { token: r.token, account: r.account, dataKey: r.dataKey, catalog: r.catalog || null };
+        const s = { token: r.token, account: r.account, dataKey: r.dataKey, catalog: r.catalog || null, pricing: r.pricing || null };
         Session.set(s);
         await enter(s);
       } catch (x) {
@@ -250,7 +282,7 @@
       try {
         const r = await call("adminData", { key });
         Session.preview = true;
-        await enter({ dataKey: r.dataKey, account: null, catalog: r.catalog || null });
+        await enter({ dataKey: r.dataKey, account: null, catalog: r.catalog || null, pricing: r.pricing || null });
         return true;
       } catch { Session.preview = false; return false; }
     }
@@ -265,9 +297,11 @@
     // 계정이 정지됐거나 상품 열쇠가 바뀌었는지 뒤에서 확인
     try {
       const r = await call("me", { token: s.token });
-      const catChanged = JSON.stringify(r.catalog || null) !== JSON.stringify(s.catalog || null);
+      // 상품 목록이나 사입가(등급 · 비율)가 바뀌었으면 다시 열어요
+      const catChanged = JSON.stringify(r.catalog || null) !== JSON.stringify(s.catalog || null) ||
+        JSON.stringify(r.pricing || null) !== JSON.stringify(s.pricing || null);
       if (catChanged || r.dataKey !== s.dataKey || JSON.stringify(r.account) !== JSON.stringify(s.account)) {
-        Session.set({ ...s, account: r.account, dataKey: r.dataKey, catalog: r.catalog || null });
+        Session.set({ ...s, account: r.account, dataKey: r.dataKey, catalog: r.catalog || null, pricing: r.pricing || null });
         // 상품 목록이 새로 동기화됐으면 다시 열어서 반영 (고르던 상품은 그대로 남아요)
         if (r.dataKey !== s.dataKey || catChanged) location.reload();
       }
