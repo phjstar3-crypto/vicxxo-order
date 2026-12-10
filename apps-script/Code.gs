@@ -14,6 +14,9 @@
  *  - auth, adminOrders, adminData(주문 화면 미리보기), status(확인 전/확인 완료/발송 완료), accounts, setAccount(승인/정지), resetPassword
  *  - resolveRequest : 거래처의 수정 요청 반영 / 거절
  *  - deleteOrder    : 발주 삭제 (숨긴 '삭제된 발주' 시트로 옮겨 둬요. 발주번호는 다시 쓰지 않아요)
+ *  - setRate        : 등급별 제품 사입가 비율
+ *  - setGrade / saveGrades : 거래처 등급 바꾸기 / 등급 목록('사입가 등급' 탭) 저장
+ * 사입가는 거래처 등급의 비율(예: VIP 50%, 일반 60%)로 정해지고, 발주를 받을 때 서버에서 다시 계산해요.
  *
  * 스크립트 속성(프로젝트 설정 → 스크립트 속성)
  *  - ADMIN_KEY : 관리자 화면 비밀번호
@@ -26,8 +29,8 @@ const ACC_SHEET = '거래처';
 const HEADERS = ['발주번호', '발주일시', '상태', '업체명', '담당자', '연락처', '품목 수', '총 수량', '사입가 합계', '처리일시', '주문 데이터 (수정하지 마세요)', '거래처 아이디', '수정'];
 const COL = { id: 1, at: 2, status: 3, company: 4, person: 5, phone: 6, kinds: 7, qty: 8, amount: 9, confirmedAt: 10, json: 11, account: 12, edit: 13 };
 const STATUS_LABEL = { new: '확인 전', confirmed: '확인 완료', shipped: '발송 완료' };
-const ACC_HEADERS = ['아이디', '업체명', '담당자', '연락처', '상태', '가입일시', '승인일시', '메모', '(비밀번호 확인용 1)', '(비밀번호 확인용 2)'];
-const AC = { id: 1, company: 2, person: 3, phone: 4, status: 5, at: 6, approvedAt: 7, memo: 8, salt: 9, hash: 10 };
+const ACC_HEADERS = ['아이디', '업체명', '담당자', '연락처', '상태', '가입일시', '승인일시', '메모', '(비밀번호 확인용 1)', '(비밀번호 확인용 2)', '등급'];
+const AC = { id: 1, company: 2, person: 3, phone: 4, status: 5, at: 6, approvedAt: 7, memo: 8, salt: 9, hash: 10, grade: 11 };
 const ACC_LABEL = { pending: '승인 대기', approved: '승인', stopped: '정지' };
 const DRAFT_SHEET = '임시 저장';
 const TRASH_SHEET = '삭제된 발주';
@@ -36,13 +39,14 @@ const TZ = 'Asia/Seoul';
 
 // ---------- 입구 ----------
 function doPost(e) {
+  GRADES_ = null;
   let req;
   try { req = JSON.parse(e.postData.contents); } catch (err) { return json_({ ok: false, error: '잘못된 요청이에요' }); }
   try {
     switch (req.action) {
       case 'signup':   return json_({ ok: true, account: signup_(req) });
       case 'login':    return json_(Object.assign({ ok: true }, login_(req.loginId, req.password)));
-      case 'me':       { const a = session_(req.token); return json_({ ok: true, account: pub_(a), dataKey: dataKey_(), catalog: catalog_() }); }
+      case 'me':       { const a = session_(req.token); return json_({ ok: true, account: pub_(a), dataKey: dataKey_(), catalog: catalog_(), pricing: pricing_(a) }); }
       case 'logout':   PropertiesService.getScriptProperties().deleteProperty('tok:' + String(req.token || '')); return json_({ ok: true });
       case 'order':    return json_({ ok: true, order: saveOrder_(session_(req.token), req.order) });
       case 'myOrders': { const a = session_(req.token); return json_({ ok: true, orders: listOrders_().filter(function (o) { return o.accountId === a.id; }) }); }
@@ -52,12 +56,14 @@ function doPost(e) {
 
       case 'auth':          auth_(req.key); return json_({ ok: true });
       case 'adminOrders':   auth_(req.key); return json_({ ok: true, orders: listOrders_() });
-      case 'adminData':     auth_(req.key); return json_({ ok: true, dataKey: dataKey_(), catalog: catalog_() });   // 관리자 미리보기용 상품 열쇠
+      case 'adminData':     auth_(req.key); return json_({ ok: true, dataKey: dataKey_(), catalog: catalog_(), pricing: adminPricing_() });   // 관리자 미리보기용 상품 열쇠
       case 'status':        auth_(req.key); return json_({ ok: true, order: setStatus_(req.id, req.status) });
       case 'resolveRequest': auth_(req.key); return json_({ ok: true, order: resolveRequest_(req.id, !!req.accept) });
       case 'deleteOrder':   auth_(req.key); deleteOrder_(req.id); return json_({ ok: true });
-      case 'setRate':       auth_(req.key); return json_({ ok: true, rates: setRate_(req.sku, req.rate) });
-      case 'accounts':      auth_(req.key); return json_({ ok: true, accounts: accRows_().map(function (r) { return pub_(acc_(r)); }) });
+      case 'setRate':       auth_(req.key); return json_({ ok: true, rates: setRate_(req.sku, req.rate, req.grade) });
+      case 'accounts':      auth_(req.key); return json_({ ok: true, accounts: accRows_().map(function (r) { return pub_(acc_(r)); }), grades: grades_() });
+      case 'setGrade':      auth_(req.key); return json_({ ok: true, account: setGrade_(req.id, req.grade) });
+      case 'saveGrades':    auth_(req.key); return json_({ ok: true, grades: saveGrades_(req.grades) });
       case 'setAccount':    auth_(req.key); return json_({ ok: true, account: setAccount_(req.id, req.status) });
       case 'resetPassword': auth_(req.key); return json_({ ok: true, password: resetPassword_(req.id) });
       default:              return json_({ ok: false, error: '알 수 없는 요청이에요' });
@@ -101,51 +107,203 @@ function catalog_() {
     if (String(r[5] || '').trim()) out.hide.push(sku);
     const d = day(r[6]); if (d) out.newDates[sku] = d;
   }
-  out.rates = rates_();
   return out.products.length ? out : null;
 }
 
-// ---------- 제품별 사입가 비율 (숨긴 '사입가 비율' 탭: SKU | 소비자가 대비 비율) ----------
-// 삼묘오피스 동기화가 '상품 데이터' 탭을 덮어써도 지워지지 않도록 따로 둬요. 없는 SKU는 기본 비율(config.js)을 써요.
+// ---------- 제품별 사입가 비율 (숨긴 '사입가 비율' 탭: SKU | 비율 | 바꾼 시각 | 등급) ----------
+// 삼묘오피스 동기화가 '상품 데이터' 탭을 덮어써도 지워지지 않도록 따로 둬요. 등급마다 따로 정하고,
+// 정하지 않은 SKU는 그 등급의 비율('사입가 등급' 탭)을 써요. 등급 칸이 비어 있으면 첫 번째 등급 것이에요.
 const RATE_SHEET = '사입가 비율';
 function rateSheet_() {
   const ss = SpreadsheetApp.getActive();
   let sh = ss.getSheetByName(RATE_SHEET);
   if (!sh) {
     sh = ss.insertSheet(RATE_SHEET);
-    sh.getRange(1, 1, 1, 3).setValues([['SKU', '비율 (소비자가 대비)', '바꾼 시각']]);
     sh.setFrozenRows(1);
     sh.hideSheet();
   }
+  if (sh.getRange(1, 4).getValue() !== '등급') sh.getRange(1, 1, 1, 4).setValues([['SKU', '비율 (소비자가 대비)', '바꾼 시각', '등급']]);
   return sh;
 }
-function rates_() {
+/** [{ row, sku, rate, grade }] */
+function rateRows_() {
   const sh = SpreadsheetApp.getActive().getSheetByName(RATE_SHEET);
+  if (!sh || sh.getLastRow() < 2) return [];
+  const first = grades_()[0].name;
+  return sh.getRange(2, 1, sh.getLastRow() - 1, 4).getValues().map(function (r, i) {
+    return { row: i + 2, sku: String(r[0] || '').trim(), rate: Number(r[1]), grade: String(r[3] || '').trim() || first };
+  }).filter(function (x) { return x.sku && x.rate > 0 && x.rate <= 1; });
+}
+/** 그 등급의 제품별 비율 { SKU: 비율 } */
+function rates_(grade) {
   const out = {};
-  if (!sh || sh.getLastRow() < 2) return out;
-  sh.getRange(2, 1, sh.getLastRow() - 1, 2).getValues().forEach(function (r) {
-    const sku = String(r[0] || '').trim(), v = Number(r[1]);
-    if (sku && v > 0 && v <= 1) out[sku] = v;
-  });
+  rateRows_().forEach(function (x) { if (x.grade === grade) out[x.sku] = x.rate; });
   return out;
 }
-/** rate: 0.01~1 (소비자가의 몇 %), 비우면 기본 비율로 되돌려요 */
-function setRate_(sku, rate) {
+/** rate: 0.01~1 (소비자가의 몇 %), 비우면 그 등급의 비율로 되돌려요 */
+function setRate_(sku, rate, grade) {
   sku = clean_(sku, 60);
   if (!sku) throw new Error('SKU가 없어요');
+  const g = grades_().filter(function (x) { return x.name === String(grade || ''); })[0];
+  if (!g) throw new Error('등급을 찾지 못했어요. 관리자 화면을 새로고침해 주세요');
   const v = rate === '' || rate == null ? null : Math.round(Number(rate) * 1000) / 1000;
   if (v !== null && !(v >= 0.01 && v <= 1)) throw new Error('비율은 1~100% 사이로 넣어 주세요');
   const lock = LockService.getScriptLock(); lock.waitLock(10000);
   try {
     const sh = rateSheet_();
-    const n = sh.getLastRow() - 1;
-    const skus = n > 0 ? sh.getRange(2, 1, n, 1).getValues().map(function (r) { return String(r[0]).trim(); }) : [];
-    const i = skus.indexOf(sku);
-    if (v === null) { if (i >= 0) sh.deleteRow(i + 2); }
-    else if (i >= 0) sh.getRange(i + 2, 2, 1, 2).setValues([[v, new Date()]]);
-    else sh.appendRow([text_(sku), v, new Date()]);
+    const hit = rateRows_().filter(function (x) { return x.sku === sku && x.grade === g.name; })[0];
+    if (v === null) { if (hit) sh.deleteRow(hit.row); }
+    else if (hit) sh.getRange(hit.row, 2, 1, 3).setValues([[v, new Date(), text_(g.name)]]);
+    else sh.appendRow([text_(sku), v, new Date(), text_(g.name)]);
   } finally { lock.releaseLock(); }
-  return rates_();
+  return rates_(g.name);
+}
+
+// ---------- 사입가 등급 ('사입가 등급' 탭: 등급 | 사입가 비율 | 신규 가입 기본) ----------
+// 거래처마다 '거래처' 탭 '등급' 열에 등급 이름이 있어요. 비어 있거나 없는 이름이면 '기본' 등급을 써요.
+const GRADE_SHEET = '사입가 등급';
+const GRADE_SEED = [['VIP', 0.5, ''], ['일반', 0.6, '기본']];
+let GRADES_ = null;   // 요청 한 번 안에서만 기억해요
+function gradeSheet_() {
+  const ss = book_();
+  let sh = ss.getSheetByName(GRADE_SHEET);
+  if (!sh) {
+    sh = ss.insertSheet(GRADE_SHEET);
+    sh.getRange(1, 1, 1, 3).setValues([['등급', '사입가 비율 (소비자가 대비)', '신규 가입 기본']])
+      .setFontWeight('bold').setBackground('#1E4D76').setFontColor('#FFFFFF');
+    sh.setFrozenRows(1);
+    sh.setColumnWidths(1, 3, 170);
+    sh.getRange('B2:B').setNumberFormat('0%');
+    sh.getRange(2, 1, GRADE_SEED.length, 3).setValues(GRADE_SEED);
+    // 등급이 생기기 전에 바꾼 제품별 비율은 첫 등급(VIP) 것으로 적어 둬요
+    const rs = rateSheet_(), n = rs.getLastRow() - 1;
+    if (n > 0) {
+      const col = rs.getRange(2, 4, n, 1);
+      col.setValues(col.getValues().map(function (r) { return [String(r[0] || '').trim() || GRADE_SEED[0][0]]; }));
+    }
+    SpreadsheetApp.flush();
+  }
+  return sh;
+}
+/** [{ name, rate, isDefault }] — 시트 순서대로, 기본 등급은 꼭 하나 */
+function grades_() {
+  if (GRADES_) return GRADES_;
+  const sh = gradeSheet_(), last = sh.getLastRow(), out = [], seen = {};
+  if (last >= 2) sh.getRange(2, 1, last - 1, 3).getValues().forEach(function (r) {
+    const name = String(r[0] || '').trim(), v = Number(r[1]);
+    if (!name || seen[name] || !(v > 0 && v <= 1)) return;
+    seen[name] = true;
+    out.push({ name: name, rate: Math.round(v * 1000) / 1000, isDefault: !!String(r[2] || '').trim() });
+  });
+  if (!out.length) out.push({ name: '일반', rate: 0.6, isDefault: true });
+  let found = false;
+  out.forEach(function (g) { if (g.isDefault) { if (found) g.isDefault = false; found = true; } });
+  if (!found) out[out.length - 1].isDefault = true;
+  GRADES_ = out;
+  return out;
+}
+function defaultGrade_() { return grades_().filter(function (g) { return g.isDefault; })[0]; }
+function gradeOf_(a) {
+  const name = a && a.grade;
+  return grades_().filter(function (g) { return g.name === name; })[0] || defaultGrade_();
+}
+/** 거래처 화면에 주는 가격 정보 */
+function pricing_(a) {
+  const g = gradeOf_(a);
+  return { grade: g.name, rate: g.rate, rates: rates_(g.name) };
+}
+/** 관리자 미리보기: 모든 등급 + 등급별 제품 비율 */
+function adminPricing_() {
+  const gs = grades_(), table = {};
+  gs.forEach(function (g) { table[g.name] = {}; });
+  rateRows_().forEach(function (x) { if (table[x.grade]) table[x.grade][x.sku] = x.rate; });
+  return { grades: gs, table: table };
+}
+/** 거래처 등급 바꾸기 */
+function setGrade_(id, grade) {
+  const a = findAcc_(id);
+  if (!a) throw new Error('거래처를 찾지 못했어요');
+  const g = grades_().filter(function (x) { return x.name === String(grade || ''); })[0];
+  if (!g) throw new Error('등급을 찾지 못했어요. 새로고침해 주세요');
+  accSheet_().getRange(a.row, AC.grade).setValue(text_(g.name));
+  SpreadsheetApp.flush();
+  return pub_(findAcc_(id));
+}
+/** 등급 목록 저장: [{ name, rate, isDefault, from(원래 이름) }]. 이름을 바꾸면 거래처 · 제품 비율도 따라 바뀌고,
+ *  지운 등급의 거래처는 기본 등급으로, 그 등급의 제품별 비율은 지워져요. */
+function saveGrades_(list) {
+  if (!Array.isArray(list) || !list.length || list.length > 20) throw new Error('등급은 1~20개로 정해 주세요');
+  const next = list.map(function (g) {
+    const name = clean_(g && g.name, 20), v = Math.round(Number(g && g.rate) * 1000) / 1000;
+    if (!name) throw new Error('등급 이름을 넣어 주세요');
+    if (!(v >= 0.01 && v <= 1)) throw new Error(name + ': 비율은 1~100% 사이로 넣어 주세요');
+    return { name: name, rate: v, isDefault: !!(g && g.isDefault), from: clean_(g && g.from, 20) };
+  });
+  const names = {};
+  next.forEach(function (g) { if (names[g.name]) throw new Error('같은 이름의 등급이 있어요: ' + g.name); names[g.name] = true; });
+  if (next.filter(function (g) { return g.isDefault; }).length !== 1) throw new Error('신규 가입 기본 등급을 하나만 골라 주세요');
+  const lock = LockService.getScriptLock(); lock.waitLock(20000);
+  try {
+    const old = grades_().map(function (g) { return g.name; });
+    const rename = {}, kept = {};
+    next.forEach(function (g) {
+      if (g.from && old.indexOf(g.from) >= 0) { kept[g.from] = true; if (g.from !== g.name) rename[g.from] = g.name; }
+    });
+    const removed = {};
+    old.forEach(function (n) { if (!kept[n]) removed[n] = true; });
+    // 거래처 등급
+    const as = accSheet_();
+    accRows_().forEach(function (r) {
+      const v = String(r.values[AC.grade - 1] || '').trim();
+      if (rename[v]) as.getRange(r.row, AC.grade).setValue(text_(rename[v]));
+      else if (removed[v]) as.getRange(r.row, AC.grade).setValue('');
+    });
+    // 제품별 비율 (아래 줄부터 지워야 줄 번호가 안 밀려요)
+    const rs = rateSheet_();
+    rateRows_().reverse().forEach(function (x) {
+      if (removed[x.grade]) rs.deleteRow(x.row);
+      else rs.getRange(x.row, 4).setValue(text_(rename[x.grade] || x.grade));
+    });
+    // 등급 탭
+    const sh = gradeSheet_(), last = sh.getLastRow();
+    if (last >= 2) sh.getRange(2, 1, last - 1, 3).clearContent();
+    sh.getRange(2, 1, next.length, 3).setValues(next.map(function (g) { return [text_(g.name), g.rate, g.isDefault ? '기본' : '']; }));
+    sh.getRange(2, 2, next.length, 1).setNumberFormat('0%');
+    SpreadsheetApp.flush();
+    GRADES_ = null;
+    return grades_();
+  } finally { lock.releaseLock(); }
+}
+/** 발주 금액을 서버에서 다시 계산해요: 거래처 등급과 '상품 데이터' 탭의 판매가 기준 (화면에서 바꾼 값은 무시) */
+function reprice_(acc, order) {
+  const p = pricing_(acc);
+  order.rate = p.rate;
+  order.grade = p.grade;
+  const sh = SpreadsheetApp.getActive().getSheetByName(CATALOG_SHEET);
+  const retail = {};
+  if (sh && sh.getLastRow() >= 4) sh.getRange(4, 1, sh.getLastRow() - 3, 4).getValues().forEach(function (r) {
+    const sku = String(r[0] || '').trim(); if (sku) retail[sku] = Number(r[3]) || 0;
+  });
+  const t = { kinds: 0, qty: 0, retail: 0, amount: 0, ask: false };
+  order.groups.forEach(function (g) {
+    let ga = 0, gq = 0;
+    (g.lines || []).forEach(function (l) {
+      const q = Math.max(0, Math.floor(Number(l.qty) || 0));
+      l.qty = q;
+      if (Object.prototype.hasOwnProperty.call(retail, l.sku)) {
+        const r = p.rates[l.sku] || p.rate;
+        l.retail = retail[l.sku]; l.rate = r; l.price = Math.round(l.retail * r);
+      }
+      l.amount = (Number(l.price) || 0) * q;
+      if (!l.price) t.ask = true;
+      ga += l.amount; gq += q;
+      t.kinds++; t.retail += (Number(l.retail) || 0) * q;
+    });
+    g.amount = ga; g.qty = gq;
+    t.amount += ga; t.qty += gq;
+  });
+  order.totals = t;
+  return order;
 }
 
 function dataKey_() {
@@ -183,6 +341,11 @@ function accSheet_() {
     sh.getRange('F:G').setNumberFormat('yyyy-mm-dd hh:mm');
     sh.hideColumns(AC.salt, 2);
   }
+  // 예전에 만든 시트에도 '등급' 열 머리글을 붙여요
+  if (!sh.getRange(1, AC.grade).getValue()) {
+    sh.getRange(1, AC.grade).setValue(ACC_HEADERS[AC.grade - 1])
+      .setFontWeight('bold').setBackground('#1E4D76').setFontColor('#FFFFFF');
+  }
   return sh;
 }
 
@@ -199,10 +362,10 @@ function acc_(r) {
   const iso = function (d) { return d instanceof Date ? d.toISOString() : ''; };
   return { row: r.row, id: String(v[AC.id - 1]), company: String(v[AC.company - 1]), person: String(v[AC.person - 1]),
     phone: String(v[AC.phone - 1]), status: status, createdAt: iso(v[AC.at - 1]), approvedAt: iso(v[AC.approvedAt - 1]),
-    salt: String(v[AC.salt - 1]), hash: String(v[AC.hash - 1]) };
+    salt: String(v[AC.salt - 1]), hash: String(v[AC.hash - 1]), grade: String(v[AC.grade - 1] || '').trim() };
 }
 function pub_(a) {
-  return { id: a.id, company: a.company, person: a.person, phone: a.phone, status: a.status, createdAt: a.createdAt, approvedAt: a.approvedAt };
+  return { id: a.id, company: a.company, person: a.person, phone: a.phone, status: a.status, createdAt: a.createdAt, approvedAt: a.approvedAt, grade: gradeOf_(a).name };
 }
 function findAcc_(id) {
   id = String(id || '').trim().toLowerCase();
@@ -254,7 +417,7 @@ function login_(loginId, pw) {
   cleanTokens_(props);
   const token = Utilities.getUuid() + Utilities.getUuid().replace(/-/g, '');
   props.setProperty('tok:' + token, JSON.stringify({ id: a.id, exp: Date.now() + TOKEN_DAYS * 86400000 }));
-  return { token: token, account: pub_(a), dataKey: dataKey_(), catalog: catalog_() };
+  return { token: token, account: pub_(a), dataKey: dataKey_(), catalog: catalog_(), pricing: pricing_(a) };
 }
 
 function cleanTokens_(props) {
@@ -283,6 +446,8 @@ function setAccount_(id, status) {
   const sh = accSheet_();
   sh.getRange(a.row, AC.status).setValue(ACC_LABEL[status]);
   if (status === 'approved' && !a.approvedAt) sh.getRange(a.row, AC.approvedAt).setValue(new Date());
+  // 승인할 때 등급이 비어 있으면 신규 가입 기본 등급을 적어 둬요 (기본 등급을 나중에 바꿔도 그대로)
+  if (status === 'approved' && !a.grade) sh.getRange(a.row, AC.grade).setValue(text_(defaultGrade_().name));
   SpreadsheetApp.flush();
   return pub_(findAcc_(id));
 }
@@ -330,6 +495,7 @@ function checkOrder_(o) {
 
 function saveOrder_(acc, order) {
   checkOrder_(order);
+  reprice_(acc, order);
   const lock = LockService.getScriptLock();
   lock.waitLock(20000);
   try {
@@ -505,6 +671,7 @@ function stamp_(d) { return Utilities.formatDate(d, TZ, 'MM/dd HH:mm'); }
 /** 거래처가 발주를 고쳐요: 확인 전 → 바로 수정 / 확인 완료 → 수정 요청 */
 function editOrder_(acc, id, order) {
   checkOrder_(order);
+  reprice_(acc, order);
   const lock = LockService.getScriptLock();
   lock.waitLock(20000);
   try {
