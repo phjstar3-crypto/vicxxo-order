@@ -18,6 +18,7 @@
  *  - deleteOrder    : 발주 삭제 (숨긴 '삭제된 발주' 시트로 옮겨 둬요. 발주번호는 다시 쓰지 않아요)
  *  - setRate        : 등급별 제품 사입가 비율
  *  - setBest        : 상품 BEST 표시 켜기 / 끄기
+ *  - setLink        : 상품 자세히 보기 링크(스마트스토어) 넣기 / 고치기 / 지우기
  *  - setGrade / saveGrades : 거래처 등급 바꾸기 / 등급 목록('사입가 등급' 탭) 저장
  * 사입가는 거래처 등급의 비율(예: VIP 50%, 일반 60%)로 정해지고, 발주를 받을 때 서버에서 다시 계산해요.
  *
@@ -69,6 +70,7 @@ function doPost(e) {
       case 'deleteOrder':   auth_(req.key); deleteOrder_(req.id); return json_({ ok: true });
       case 'setRate':       auth_(req.key); return json_({ ok: true, rates: setRate_(req.sku, req.rate, req.grade) });
       case 'setBest':       auth_(req.key); return json_({ ok: true, best: setBest_(req.sku, req.on) });
+      case 'setLink':       auth_(req.key); return json_({ ok: true, links: setLink_(req.sku, req.url, req.name) });
       case 'accounts':      auth_(req.key); return json_({ ok: true, accounts: accRows_().map(function (r) { return pub_(acc_(r), true); }), grades: grades_() });
       case 'createAccount': auth_(req.key); return json_(Object.assign({ ok: true }, createAccount_(req.profile, req.grade, req.cert, req.password)));
       case 'updateAccount': auth_(req.key); return json_({ ok: true, account: adminUpdate_(req.id, req.profile, req.cert) });
@@ -241,15 +243,60 @@ function gradeOf_(a) {
 /** 거래처 화면에 주는 가격 정보 */
 function pricing_(a) {
   const g = gradeOf_(a);
-  return { grade: g.name, rate: g.rate, rates: rates_(g.name), best: best_() };
+  return { grade: g.name, rate: g.rate, rates: rates_(g.name), best: best_(), links: links_() };
 }
 /** 관리자 미리보기: 모든 등급 + 등급별 제품 비율 */
 function adminPricing_() {
   const gs = grades_(), table = {};
   gs.forEach(function (g) { table[g.name] = {}; });
   rateRows_().forEach(function (x) { if (table[x.grade]) table[x.grade][x.sku] = x.rate; });
-  return { grades: gs, table: table, best: best_() };
+  return { grades: gs, table: table, best: best_(), links: links_() };
 }
+
+// ---------- 상품 자세히 보기 링크 ('상품 링크' 탭: SKU | 상품명 | 링크 | 바꾼 시각) ----------
+// 확대 화면의 '해당 상품 자세히 보기' 버튼이 여는 스마트스토어 상품 페이지예요.
+// 시트에서 바로 고쳐도 되고, 관리자 미리보기의 확대 화면에서 고쳐도 돼요. 링크가 비어 있으면 버튼이 안 보여요.
+const LINK_SHEET = '상품 링크';
+function linkSheet_() {
+  const ss = SpreadsheetApp.getActive();
+  let sh = ss.getSheetByName(LINK_SHEET);
+  if (!sh) { sh = ss.insertSheet(LINK_SHEET); sh.setFrozenRows(1); }
+  if (sh.getRange(1, 1).getValue() !== 'SKU') sh.getRange(1, 1, 1, 4).setValues([['SKU', '상품명 (참고용)', '링크 (https://…)', '바꾼 시각']]);
+  return sh;
+}
+function goodUrl_(u) {
+  u = String(u || '').trim();
+  return /^https:\/\/[^\s<>"']+$/.test(u) && u.length <= 500 ? u : '';
+}
+function links_() {
+  const sh = SpreadsheetApp.getActive().getSheetByName(LINK_SHEET);
+  const out = {};
+  if (!sh || sh.getLastRow() < 2) return out;
+  sh.getRange(2, 1, sh.getLastRow() - 1, 3).getValues().forEach(function (r) {
+    const sku = String(r[0] || '').trim(), u = goodUrl_(r[2]);
+    if (sku && u) out[sku] = u;
+  });
+  return out;
+}
+/** 관리자: 한 상품의 링크 넣기 · 고치기 · 지우기(빈 값) */
+function setLink_(sku, url, name) {
+  sku = clean_(sku, 60);
+  if (!sku) throw new Error('SKU가 없어요');
+  url = String(url || '').trim();
+  const u = goodUrl_(url);
+  if (url && !u) throw new Error('링크는 https:// 로 시작하는 주소로 넣어 주세요');
+  const lock = LockService.getScriptLock(); lock.waitLock(10000);
+  try {
+    const sh = linkSheet_(), n = sh.getLastRow();
+    const skus = n > 1 ? sh.getRange(2, 1, n - 1, 1).getValues().map(function (r) { return String(r[0] || '').trim(); }) : [];
+    const i = skus.indexOf(sku);
+    if (i >= 0) sh.getRange(i + 2, 3, 1, 2).setValues([[u, new Date()]]);
+    else if (u) sh.appendRow([text_(sku), clean_(name, 100), u, new Date()]);
+    SpreadsheetApp.flush();
+  } finally { lock.releaseLock(); }
+  return links_();
+}
+
 /** 거래처 등급 바꾸기 */
 function setGrade_(id, grade) {
   const a = findAcc_(id);
