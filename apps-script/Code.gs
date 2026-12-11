@@ -282,6 +282,13 @@ function mails_(v, max) {
   list.forEach(function (x) { if (!EMAIL_RE.test(x) || x.length > 100) throw new Error('메일 주소를 확인해 주세요: ' + x); });
   return list.join(',');
 }
+/** 편집기에서 한 번 실행하세요: 메일 보내기 권한을 허용하고, 보내는 주소(lakepark) 등록 여부를 보여 줘요 */
+function checkMail() {
+  Logger.log('오늘 더 보낼 수 있는 메일: ' + MailApp.getRemainingDailyQuota() + '통');
+  const ok = GmailApp.getAliases().indexOf(BRAND_FROM) >= 0;
+  Logger.log(ok ? BRAND_FROM + ' 주소로 보내요' : BRAND_FROM + ' 이(가) 아직 Gmail 보내는 주소에 없어요. ' + Session.getEffectiveUser().getEmail() + ' 로 보내고 답장은 ' + BRAND_FROM + ' 로 받아요');
+}
+
 function sendStatement_(m) {
   m = m || {};
   const to = mails_(m.to, 5), cc = mails_(m.cc, 5);
