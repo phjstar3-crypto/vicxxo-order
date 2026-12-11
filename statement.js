@@ -137,6 +137,32 @@
     toast(`저장해 둔 '${name}' 정보를 불러왔어요`);
     return true;
   }
+  // 가입한 거래처 정보를 주소록에 채워요 (테스트 · 마중은 빼요). 이미 있는 업체는 고친 내용을 그대로 둬요.
+  const HIDE = "samyo-stmt-recvbook-hide";
+  const SKIP = ["테스트", "마중"];
+  const telFmt = (t) => { const d = String(t || "").replace(/\D/g, ""); return /^01\d{8,9}$/.test(d) ? d.replace(/^(\d{3})(\d{3,4})(\d{4})$/, "$1-$2-$3") : String(t || ""); };
+  let acctLoaded = false;
+  async function loadAccounts() {
+    if (acctLoaded) return;
+    const API = window.OrderAPI, K = window.AdminKey;
+    if (!API || !API.accounts || !K || !K.get()) return;
+    try {
+      const { accounts } = await API.accounts(K.get());
+      acctLoaded = true;
+      const b = book(), hide = load(HIDE, []);
+      let added = 0;
+      for (const a of accounts || []) {
+        const n = String(a.company || "").trim();
+        if (!n || SKIP.includes(n) || hide.includes(n) || b[n]) continue;
+        b[n] = pickR({ biz: a.bizNo, name: n, ceo: a.ceo, addr: [a.addr, a.addr2].filter(Boolean).join("\n"), tel: telFmt(a.phone), person: a.person });
+        added++;
+      }
+      if (added) { save(BOOK, b); renderBook(); }
+    } catch {}
+  }
+
+  // 저장한 업체: 누르면 목록이 열리고, 검색해서 골라요
+  let bookOpen = false, bookQ = "";
   function renderBook() {
     const names = Object.keys(book()).sort((a, b) => a.localeCompare(b, "ko"));
     const dl = $("#stmtRecvList");
@@ -144,10 +170,29 @@
     const box = $("#stmtRecvBook");
     if (!box) return;
     box.hidden = !names.length;
+    if (!names.length) { box.innerHTML = ""; return; }
     const cur = String(info().r.name || "").trim();
-    box.innerHTML = names.length
-      ? `<span class="lbl">저장한 업체</span>${names.map((n) => `<span class="chip${n === cur ? " on" : ""}"><button type="button" data-recall="${esc(n)}">${esc(n)}</button><button type="button" class="x" data-forget="${esc(n)}" aria-label="${esc(n)} 지우기">×</button></span>`).join("")}`
-      : "";
+    if (!box.querySelector(".rb-btn")) {
+      box.innerHTML = `<span class="lbl">저장한 업체</span><div class="rb"><button type="button" class="rb-btn" aria-haspopup="listbox"></button>
+        <div class="rb-pop" hidden><input class="rb-q" type="search" placeholder="업체 이름 검색" autocomplete="off" /><ul class="rb-list" role="listbox"></ul></div></div>`;
+    }
+    const btn = box.querySelector(".rb-btn"), has = names.includes(cur);
+    btn.innerHTML = `<span>${has ? esc(cur) : "업체 고르기"}</span><small>${names.length}곳</small><i aria-hidden="true">▾</i>`;
+    btn.classList.toggle("on", has);
+    btn.setAttribute("aria-expanded", String(bookOpen));
+    box.querySelector(".rb-pop").hidden = !bookOpen;
+    const q = bookQ.trim().toLowerCase();
+    const list = names.filter((n) => !q || n.toLowerCase().includes(q));
+    box.querySelector(".rb-list").innerHTML = list.length
+      ? list.map((n) => `<li class="${n === cur ? "on" : ""}"><button type="button" data-recall="${esc(n)}">${esc(n)}</button><button type="button" class="x" data-forget="${esc(n)}" aria-label="${esc(n)} 목록에서 지우기" title="목록에서 지우기">×</button></li>`).join("")
+      : `<li class="none">찾는 업체가 없어요</li>`;
+  }
+  function setBookOpen(v) {
+    bookOpen = v; if (!v) bookQ = "";
+    const q = document.querySelector("#stmtRecvBook .rb-q");
+    if (q && !v) q.value = "";
+    renderBook();
+    if (v && q) q.focus();
   }
 
   function onInput(e) {
@@ -265,6 +310,7 @@
     doc = { date: todayKey(), branch: m.branches.join(", "), note: load(KEY.note, DEFAULT_NOTE) };
     state.pick = null; state.sel = null;
     fillForm();
+    loadAccounts();
     const s = supplier();
     $("#stmtForm").open = !s.name || !s.biz; // 처음엔 정보 칸을 펼쳐 둬요
     render();
@@ -274,13 +320,22 @@
   on("#stmtForm", "input", onInput);
   on("#stmtForm", "change", onChange);
   on("#stmtRecvBook", "click", (e) => {
+    if (e.target.closest(".rb-btn")) { setBookOpen(!bookOpen); return; }
     const r = e.target.closest("[data-recall]");
-    if (r) { recall(r.dataset.recall); return; }
+    if (r) { setBookOpen(false); recall(r.dataset.recall); return; }
     const f = e.target.closest("[data-forget]");
     if (f && confirm(`저장한 '${f.dataset.forget}' 정보를 목록에서 지울까요? (지금 명세서 내용은 그대로예요)`)) {
-      const b = book(); delete b[f.dataset.forget]; save(BOOK, b); renderBook();
+      const n = f.dataset.forget, b = book(); delete b[n]; save(BOOK, b);
+      const h = load(HIDE, []); if (!h.includes(n)) { h.push(n); save(HIDE, h); } // 거래처 목록에서 다시 채워지지 않게
+      renderBook();
     }
   });
+  on("#stmtRecvBook", "input", (e) => { if (e.target.classList.contains("rb-q")) { bookQ = e.target.value; renderBook(); } });
+  on("#stmtRecvBook", "keydown", (e) => {
+    if (e.key === "Escape" && bookOpen) { e.preventDefault(); setBookOpen(false); const b = $("#stmtRecvBook .rb-btn"); if (b) b.focus(); }
+    if (e.key === "Enter" && e.target.classList.contains("rb-q")) { e.preventDefault(); const b = $("#stmtRecvBook [data-recall]"); if (b) b.click(); }
+  });
+  document.addEventListener("click", (e) => { if (bookOpen && !e.target.closest("#stmtRecvBook")) setBookOpen(false); });
 
   const fileBase = () => `거래명세서_${(recvKey || "업체").replace(/[\\/:*?"<>|]/g, "")}_${(doc.date || todayKey()).replace(/-/g, "")}`;
   on("#stmtPrint", "click", () => {

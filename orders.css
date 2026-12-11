@@ -468,12 +468,24 @@ button.ghost { height: 40px; padding: 0 16px; border-radius: 12px; font-size: 14
 /* 거래명세서: 저장한 공급받는자 (상호별) */
 .stmt-book { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 2px; }
 .stmt-book .lbl { font-size: 12px; color: var(--muted); margin-right: 2px; }
-.stmt-book .chip { display: inline-flex; align-items: center; border-radius: 999px; background: #e9f0f6; color: #1e4d76; overflow: hidden; }
-.stmt-book .chip.on { background: #1e4d76; color: #fff; }
-.stmt-book .chip button { height: auto; border: 0; background: none; color: inherit; font: inherit; font-size: 12.5px; font-weight: 600; padding: 5px 4px 5px 11px; cursor: pointer; border-radius: 0; flex: none; }
-.stmt-book .chip button:hover { background: none; text-decoration: underline; }
-.stmt-book .chip button.x { padding: 5px 9px 5px 4px; font-weight: 400; opacity: .6; }
-.stmt-book .chip button.x:hover { opacity: 1; text-decoration: none; }
+.stmt-book .rb { position: relative; }
+.stmt-book .rb-btn { display: inline-flex; align-items: center; gap: 8px; height: 34px; padding: 0 12px 0 14px; border: 1px solid #d5e0ea; border-radius: 999px; background: #e9f0f6; color: #1e4d76; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; flex: none; }
+.stmt-book .rb-btn:hover { background: #dde8f2; }
+.stmt-book .rb-btn.on { background: #1e4d76; border-color: #1e4d76; color: #fff; }
+.stmt-book .rb-btn small { font-size: 11.5px; font-weight: 500; opacity: .7; }
+.stmt-book .rb-btn i { font-style: normal; font-size: 11px; opacity: .8; }
+.stmt-book .rb-pop { position: absolute; z-index: 40; top: calc(100% + 6px); left: 0; width: 280px; max-width: 80vw; background: #fff; border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 8px 28px rgba(0, 27, 55, .14); padding: 8px; }
+.stmt-book .rb-q { width: 100%; height: 36px; padding: 0 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--fill); font: inherit; font-size: 13.5px; margin: 0 0 6px; }
+.stmt-book .rb-list { list-style: none; margin: 0; padding: 0; max-height: 300px; overflow-y: auto; }
+.stmt-book .rb-list li { display: flex; align-items: center; border-radius: 9px; }
+.stmt-book .rb-list li:hover { background: var(--fill); }
+.stmt-book .rb-list li.on { background: #e9f0f6; }
+.stmt-book .rb-list li.on button[data-recall] { color: #1e4d76; font-weight: 700; }
+.stmt-book .rb-list li.none { padding: 10px; font-size: 13px; color: var(--muted); }
+.stmt-book .rb-list button { height: auto; border: 0; background: none; color: var(--text); font: inherit; font-size: 13.5px; text-align: left; justify-content: flex-start; padding: 9px 10px; cursor: pointer; border-radius: 9px; flex: 1; }
+.stmt-book .rb-list button:hover { background: none; }
+.stmt-book .rb-list button.x { flex: none; color: var(--muted); opacity: .6; }
+.stmt-book .rb-list button.x:hover { opacity: 1; color: var(--accent); }
 
 /* 관리자: 사입가 등급 */
 .grade-panel { padding: 24px 28px; margin-top: 20px; }
