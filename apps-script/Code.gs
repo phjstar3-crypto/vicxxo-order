@@ -10,7 +10,9 @@
  *  - myOrders : 내 발주만 조회
  *  - editOrder: 확인 전이면 바로 수정, 확인 완료면 '수정 요청'으로 저장 (발송 완료는 불가)
  *  - saveDraft / getDraft : 고르던 상품 임시 저장 · 불러오기 (발주하면 지워져요)
+ *  - updateProfile / changePassword : 내 정보(사업자 정보 · 세금계산서 메일 · 사업자등록증) 고치기 / 비밀번호 바꾸기
  * 관리자 (ADMIN_KEY 필요)
+ *  - createAccount / updateAccount : 거래처 미리 등록(임시 비밀번호) / 정보 고치기
  *  - auth, adminOrders, adminData(주문 화면 미리보기), status(확인 전/확인 완료/발송 완료), accounts, setAccount(승인/정지), resetPassword
  *  - resolveRequest : 거래처의 수정 요청 반영 / 거절
  *  - deleteOrder    : 발주 삭제 (숨긴 '삭제된 발주' 시트로 옮겨 둬요. 발주번호는 다시 쓰지 않아요)
@@ -29,8 +31,10 @@ const ACC_SHEET = '거래처';
 const HEADERS = ['발주번호', '발주일시', '상태', '업체명', '담당자', '연락처', '품목 수', '총 수량', '사입가 합계', '처리일시', '주문 데이터 (수정하지 마세요)', '거래처 아이디', '수정'];
 const COL = { id: 1, at: 2, status: 3, company: 4, person: 5, phone: 6, kinds: 7, qty: 8, amount: 9, confirmedAt: 10, json: 11, account: 12, edit: 13 };
 const STATUS_LABEL = { new: '확인 전', confirmed: '확인 완료', shipped: '발송 완료' };
-const ACC_HEADERS = ['아이디', '업체명', '담당자', '연락처', '상태', '가입일시', '승인일시', '메모', '(비밀번호 확인용 1)', '(비밀번호 확인용 2)', '등급'];
-const AC = { id: 1, company: 2, person: 3, phone: 4, status: 5, at: 6, approvedAt: 7, memo: 8, salt: 9, hash: 10, grade: 11 };
+const ACC_HEADERS = ['아이디 (메일)', '상호', '담당자', '연락처', '상태', '가입일시', '승인일시', '메모', '(비밀번호 확인용 1)', '(비밀번호 확인용 2)', '등급',
+  '사업자번호', '대표자명', '업태', '종목', '주소', '상세 주소', '세금계산서 메일', '사업자등록증', '비밀번호 변경 필요'];
+const AC = { id: 1, company: 2, person: 3, phone: 4, status: 5, at: 6, approvedAt: 7, memo: 8, salt: 9, hash: 10, grade: 11,
+  bizNo: 12, ceo: 13, bizType: 14, bizItem: 15, addr: 16, addr2: 17, taxEmail: 18, cert: 19, mustChange: 20 };
 const ACC_LABEL = { pending: '승인 대기', approved: '승인', stopped: '정지' };
 const DRAFT_SHEET = '임시 저장';
 const TRASH_SHEET = '삭제된 발주';
@@ -53,6 +57,8 @@ function doPost(e) {
       case 'editOrder': return json_(Object.assign({ ok: true }, editOrder_(session_(req.token), req.id, req.order)));
       case 'saveDraft': return json_({ ok: true, savedAt: saveDraft_(session_(req.token), req.draft) });
       case 'getDraft':  return json_({ ok: true, draft: getDraft_(session_(req.token)) });
+      case 'updateProfile':  return json_({ ok: true, account: updateProfile_(session_(req.token), req.profile, req.cert) });
+      case 'changePassword': return json_({ ok: true, account: changePassword_(session_(req.token), req.current, req.password) });
 
       case 'auth':          auth_(req.key); return json_({ ok: true });
       case 'adminOrders':   auth_(req.key); return json_({ ok: true, orders: listOrders_() });
@@ -61,7 +67,9 @@ function doPost(e) {
       case 'resolveRequest': auth_(req.key); return json_({ ok: true, order: resolveRequest_(req.id, !!req.accept) });
       case 'deleteOrder':   auth_(req.key); deleteOrder_(req.id); return json_({ ok: true });
       case 'setRate':       auth_(req.key); return json_({ ok: true, rates: setRate_(req.sku, req.rate, req.grade) });
-      case 'accounts':      auth_(req.key); return json_({ ok: true, accounts: accRows_().map(function (r) { return pub_(acc_(r)); }), grades: grades_() });
+      case 'accounts':      auth_(req.key); return json_({ ok: true, accounts: accRows_().map(function (r) { return pub_(acc_(r), true); }), grades: grades_() });
+      case 'createAccount': auth_(req.key); return json_(Object.assign({ ok: true }, createAccount_(req.profile, req.grade, req.cert)));
+      case 'updateAccount': auth_(req.key); return json_({ ok: true, account: adminUpdate_(req.id, req.profile, req.cert) });
       case 'setGrade':      auth_(req.key); return json_({ ok: true, account: setGrade_(req.id, req.grade) });
       case 'saveGrades':    auth_(req.key); return json_({ ok: true, grades: saveGrades_(req.grades) });
       case 'setAccount':    auth_(req.key); return json_({ ok: true, account: setAccount_(req.id, req.status) });
@@ -227,7 +235,7 @@ function setGrade_(id, grade) {
   if (!g) throw new Error('등급을 찾지 못했어요. 새로고침해 주세요');
   accSheet_().getRange(a.row, AC.grade).setValue(text_(g.name));
   SpreadsheetApp.flush();
-  return pub_(findAcc_(id));
+  return pub_(findAcc_(id), true);
 }
 /** 등급 목록 저장: [{ name, rate, isDefault, from(원래 이름) }]. 이름을 바꾸면 거래처 · 제품 비율도 따라 바뀌고,
  *  지운 등급의 거래처는 기본 등급으로, 그 등급의 제품별 비율은 지워져요. */
@@ -328,22 +336,24 @@ function book_() {
 }
 
 // ---------- 거래처 계정 ----------
+// 아이디는 메일 주소예요 (예전에 만든 영문 아이디도 그대로 로그인돼요).
+// 사업자 정보 · 세금계산서 메일 · 사업자등록증(구글 드라이브 '거래처 사업자등록증' 폴더)을 같이 받아요.
 function accSheet_() {
   const ss = book_();
   let sh = ss.getSheetByName(ACC_SHEET);
   if (!sh) {
     sh = ss.insertSheet(ACC_SHEET);
-    sh.getRange(1, 1, 1, ACC_HEADERS.length).setValues([ACC_HEADERS])
-      .setFontWeight('bold').setBackground('#1E4D76').setFontColor('#FFFFFF');
     sh.setFrozenRows(1);
     sh.setColumnWidths(1, ACC_HEADERS.length, 110);
+    sh.setColumnWidth(AC.id, 180);
     sh.setColumnWidth(AC.company, 160);
     sh.getRange('F:G').setNumberFormat('yyyy-mm-dd hh:mm');
     sh.hideColumns(AC.salt, 2);
   }
-  // 예전에 만든 시트에도 '등급' 열 머리글을 붙여요
-  if (!sh.getRange(1, AC.grade).getValue()) {
-    sh.getRange(1, AC.grade).setValue(ACC_HEADERS[AC.grade - 1])
+  // 예전에 만든 시트에도 새 열 머리글을 붙여요
+  const head = sh.getRange(1, 1, 1, ACC_HEADERS.length).getValues()[0];
+  if (head.some(function (v, i) { return String(v) !== ACC_HEADERS[i]; })) {
+    sh.getRange(1, 1, 1, ACC_HEADERS.length).setValues([ACC_HEADERS])
       .setFontWeight('bold').setBackground('#1E4D76').setFontColor('#FFFFFF');
   }
   return sh;
@@ -356,16 +366,39 @@ function accRows_() {
   return sh.getRange(2, 1, last - 1, ACC_HEADERS.length).getValues().map(function (r, i) { return { row: i + 2, values: r }; });
 }
 
+// 거래처가 적는 정보: 키 → [열, 최대 글자 수, 이름]
+const PROFILE = {
+  company: [AC.company, 60, '상호'], person: [AC.person, 30, '담당자'], phone: [AC.phone, 30, '연락처'],
+  bizNo: [AC.bizNo, 20, '사업자번호'], ceo: [AC.ceo, 30, '대표자명'], bizType: [AC.bizType, 40, '업태'], bizItem: [AC.bizItem, 60, '종목'],
+  addr: [AC.addr, 120, '주소'], addr2: [AC.addr2, 80, '상세 주소'], taxEmail: [AC.taxEmail, 100, '세금계산서 메일'],
+};
+// 발주하려면 꼭 있어야 하는 정보 (사업자등록증 포함)
+const REQUIRED = ['company', 'person', 'phone', 'bizNo', 'ceo', 'bizType', 'bizItem', 'addr', 'taxEmail'];
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
 function acc_(r) {
   const v = r.values, label = String(v[AC.status - 1]);
   const status = label === ACC_LABEL.approved ? 'approved' : label === ACC_LABEL.stopped ? 'stopped' : 'pending';
   const iso = function (d) { return d instanceof Date ? d.toISOString() : ''; };
-  return { row: r.row, id: String(v[AC.id - 1]), company: String(v[AC.company - 1]), person: String(v[AC.person - 1]),
-    phone: String(v[AC.phone - 1]), status: status, createdAt: iso(v[AC.at - 1]), approvedAt: iso(v[AC.approvedAt - 1]),
-    salt: String(v[AC.salt - 1]), hash: String(v[AC.hash - 1]), grade: String(v[AC.grade - 1] || '').trim() };
+  const a = { row: r.row, id: String(v[AC.id - 1]), status: status, createdAt: iso(v[AC.at - 1]), approvedAt: iso(v[AC.approvedAt - 1]),
+    salt: String(v[AC.salt - 1]), hash: String(v[AC.hash - 1]), grade: String(v[AC.grade - 1] || '').trim(),
+    memo: String(v[AC.memo - 1] || ''), cert: String(v[AC.cert - 1] || '').trim(), mustChange: !!String(v[AC.mustChange - 1] || '').trim() };
+  Object.keys(PROFILE).forEach(function (k) { a[k] = String(v[PROFILE[k][0] - 1] == null ? '' : v[PROFILE[k][0] - 1]).trim(); });
+  return a;
 }
-function pub_(a) {
-  return { id: a.id, company: a.company, person: a.person, phone: a.phone, status: a.status, createdAt: a.createdAt, approvedAt: a.approvedAt, grade: gradeOf_(a).name };
+/** 비어 있는 필수 정보 이름들 */
+function missing_(a) {
+  const out = REQUIRED.filter(function (k) { return !a[k]; }).map(function (k) { return PROFILE[k][2]; });
+  if (!a.cert) out.push('사업자등록증');
+  return out;
+}
+/** 화면에 주는 계정 정보. admin 이면 사업자등록증 주소 · 메모도 */
+function pub_(a, admin) {
+  const o = { id: a.id, email: a.id.indexOf('@') > 0 ? a.id : '', status: a.status, createdAt: a.createdAt, approvedAt: a.approvedAt,
+    grade: gradeOf_(a).name, hasCert: !!a.cert, mustChange: a.mustChange, missing: missing_(a) };
+  Object.keys(PROFILE).forEach(function (k) { o[k] = a[k]; });
+  if (admin) { o.certUrl = a.cert; o.memo = a.memo; }
+  return o;
 }
 function findAcc_(id) {
   id = String(id || '').trim().toLowerCase();
@@ -381,34 +414,94 @@ function hash_(salt, pw) {
   return h;
 }
 function salt_() { return Utilities.getUuid().replace(/-/g, ''); }
+function tempPw_() {
+  const chars = 'abcdefghjkmnpqrstuvwxyz23456789';
+  let pw = '';
+  for (let i = 0; i < 8; i++) pw += chars.charAt(Math.floor(Math.random() * chars.length));
+  return pw;
+}
+function checkPw_(pw) {
+  if (pw.length < 6 || pw.length > 100) throw new Error('비밀번호는 6자 이상으로 정해 주세요');
+}
+function email_(v, label) {
+  const e = clean_(v, 100).toLowerCase();
+  if (!EMAIL_RE.test(e)) throw new Error((label || '메일 주소') + '를 바르게 넣어 주세요');
+  return e;
+}
+/** 받은 정보 정리 (없는 칸은 건드리지 않아요) */
+function cleanProfile_(p) {
+  const out = {};
+  p = p || {};
+  Object.keys(PROFILE).forEach(function (k) { if (k in p) out[k] = clean_(p[k], PROFILE[k][1]); });
+  if (out.bizNo) {
+    const d = out.bizNo.replace(/\D/g, '');
+    if (d.length !== 10) throw new Error('사업자번호는 숫자 10자리로 넣어 주세요');
+    out.bizNo = d.slice(0, 3) + '-' + d.slice(3, 5) + '-' + d.slice(5);
+  }
+  if (out.taxEmail) out.taxEmail = email_(out.taxEmail, '세금계산서 메일');
+  return out;
+}
+function writeProfile_(sh, row, p) {
+  Object.keys(p).forEach(function (k) { sh.getRange(row, PROFILE[k][0]).setValue(text_(p[k])); });
+}
+
+/** 사업자등록증 저장 → 드라이브 파일 주소. cert = { name, type, data(base64) } */
+const CERT_TYPES = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/heic': 'heic', 'application/pdf': 'pdf' };
+function saveCert_(email, company, cert) {
+  if (!cert || !cert.data) return '';
+  const ext = CERT_TYPES[String(cert.type || '').toLowerCase()];
+  if (!ext) throw new Error('사업자등록증은 사진(JPG · PNG) 또는 PDF로 올려 주세요');
+  const bytes = Utilities.base64Decode(String(cert.data));
+  if (bytes.length > 8 * 1024 * 1024) throw new Error('사업자등록증 파일이 너무 커요 (8MB까지)');
+  const props = PropertiesService.getScriptProperties();
+  let folder = null;
+  const fid = props.getProperty('CERT_FOLDER');
+  if (fid) try { folder = DriveApp.getFolderById(fid); } catch (e) { folder = null; }
+  if (!folder) { folder = DriveApp.createFolder('거래처 사업자등록증'); props.setProperty('CERT_FOLDER', folder.getId()); }
+  const day = Utilities.formatDate(new Date(), TZ, 'yyMMdd');
+  const name = (clean_(company, 40) || '거래처') + '_' + email + '_' + day + '.' + ext;
+  return folder.createFile(Utilities.newBlob(bytes, cert.type, name)).getUrl();
+}
 
 function signup_(req) {
-  const id = clean_(req.loginId, 30).toLowerCase();
+  const id = email_(req.email || req.loginId);
   const pw = String(req.password || '');
-  const company = clean_(req.company, 60), person = clean_(req.person, 30), phone = clean_(req.phone, 30);
-  if (!/^[a-z0-9_]{4,20}$/.test(id)) throw new Error('아이디는 영문 소문자·숫자 4~20자로 정해 주세요');
-  if (pw.length < 6 || pw.length > 100) throw new Error('비밀번호는 6자 이상으로 정해 주세요');
-  if (!company || !person || !phone) throw new Error('업체명, 담당자, 연락처를 모두 입력해 주세요');
+  checkPw_(pw);
+  const p = cleanProfile_(req.profile || req);
+  const miss = REQUIRED.filter(function (k) { return !p[k]; }).map(function (k) { return PROFILE[k][2]; });
+  if (miss.length) throw new Error(miss.join(', ') + '을(를) 넣어 주세요');
+  if (!req.cert || !req.cert.data) throw new Error('사업자등록증을 첨부해 주세요');
   const lock = LockService.getScriptLock();
   lock.waitLock(20000);
   try {
-    if (findAcc_(id)) throw new Error('이미 쓰고 있는 아이디예요. 다른 아이디를 정해 주세요');
+    if (findAcc_(id)) throw new Error('이미 가입된 메일 주소예요. 로그인하거나 삼묘상점에 문의해 주세요');
     if (accRows_().length >= 500) throw new Error('가입 신청이 너무 많아요. 삼묘상점에 문의해 주세요');
+    const url = saveCert_(id, p.company, req.cert);
     const salt = salt_();
-    accSheet_().appendRow([text_(id), text_(company), text_(person), text_(phone), ACC_LABEL.pending, new Date(), '', '', salt, hash_(salt, pw)]);
-    return { id: id, company: company, status: 'pending' };
+    const sh = accSheet_();
+    sh.appendRow(newRow_(id, ACC_LABEL.pending, '', salt, hash_(salt, pw), '', url, ''));
+    writeProfile_(sh, sh.getLastRow(), p);
+    return { id: id, company: p.company, status: 'pending' };
   } finally { lock.releaseLock(); }
+}
+function newRow_(id, status, approvedAt, salt, hash, grade, cert, mustChange) {
+  const row = [];
+  for (let i = 0; i < ACC_HEADERS.length; i++) row.push('');
+  row[AC.id - 1] = text_(id); row[AC.status - 1] = status; row[AC.at - 1] = new Date(); row[AC.approvedAt - 1] = approvedAt;
+  row[AC.salt - 1] = salt; row[AC.hash - 1] = hash; row[AC.grade - 1] = grade ? text_(grade) : '';
+  row[AC.cert - 1] = cert || ''; row[AC.mustChange - 1] = mustChange || '';
+  return row;
 }
 
 function login_(loginId, pw) {
-  const id = clean_(loginId, 30).toLowerCase();
+  const id = clean_(loginId, 100).toLowerCase();
   const cache = CacheService.getScriptCache(), fk = 'fail:' + id;
   const fails = Number(cache.get(fk) || 0);
   if (fails >= 5) throw new Error('비밀번호를 여러 번 틀렸어요. 10분 뒤에 다시 시도해 주세요');
   const a = findAcc_(id);
   if (!a || !a.hash || hash_(a.salt, String(pw || '')) !== a.hash) {
     cache.put(fk, String(fails + 1), 600);
-    throw new Error('아이디나 비밀번호가 맞지 않아요');
+    throw new Error('메일 주소나 비밀번호가 맞지 않아요');
   }
   cache.remove(fk);
   if (a.status === 'pending') throw new Error('아직 가입 승인 전이에요. 삼묘상점에서 승인하면 로그인할 수 있어요');
@@ -439,6 +532,71 @@ function session_(token) {
   return a;
 }
 
+/** 거래처: 내 정보 고치기 (사업자등록증을 새로 올리면 바꿔요) */
+function updateProfile_(acc, profile, cert) {
+  const p = cleanProfile_(profile);
+  const blank = REQUIRED.filter(function (k) { return k in p && !p[k]; }).map(function (k) { return PROFILE[k][2]; });
+  if (blank.length) throw new Error(blank.join(', ') + '을(를) 비워 둘 수 없어요');
+  const lock = LockService.getScriptLock(); lock.waitLock(20000);
+  try {
+    const sh = accSheet_();
+    writeProfile_(sh, acc.row, p);
+    if (cert && cert.data) sh.getRange(acc.row, AC.cert).setValue(saveCert_(acc.id, p.company || acc.company, cert));
+    SpreadsheetApp.flush();
+  } finally { lock.releaseLock(); }
+  return pub_(findAcc_(acc.id));
+}
+/** 거래처: 비밀번호 바꾸기 (지금 비밀번호 확인) */
+function changePassword_(acc, current, next) {
+  if (hash_(acc.salt, String(current || '')) !== acc.hash) throw new Error('지금 비밀번호가 맞지 않아요');
+  next = String(next || '');
+  checkPw_(next);
+  if (next === String(current)) throw new Error('지금과 다른 비밀번호로 정해 주세요');
+  const salt = salt_();
+  const sh = accSheet_();
+  sh.getRange(acc.row, AC.salt, 1, 2).setValues([[salt, hash_(salt, next)]]);
+  sh.getRange(acc.row, AC.mustChange).setValue('');
+  SpreadsheetApp.flush();
+  return pub_(findAcc_(acc.id));
+}
+
+/** 관리자: 거래처 미리 등록 (바로 승인 · 임시 비밀번호) → { account, password } */
+function createAccount_(profile, grade, cert) {
+  const p = cleanProfile_(profile);
+  const id = email_(profile && profile.email);
+  if (!p.company) throw new Error('상호를 넣어 주세요');
+  const g = grades_().filter(function (x) { return x.name === String(grade || ''); })[0] || defaultGrade_();
+  const lock = LockService.getScriptLock(); lock.waitLock(20000);
+  try {
+    if (findAcc_(id)) throw new Error('이미 등록된 메일 주소예요');
+    const url = cert && cert.data ? saveCert_(id, p.company, cert) : '';
+    const pw = tempPw_(), salt = salt_();
+    const sh = accSheet_();
+    sh.appendRow(newRow_(id, ACC_LABEL.approved, new Date(), salt, hash_(salt, pw), g.name, url, '임시 비밀번호'));
+    const row = sh.getLastRow();
+    writeProfile_(sh, row, p);
+    if (profile && profile.memo) sh.getRange(row, AC.memo).setValue(text_(clean_(profile.memo, 200)));
+    SpreadsheetApp.flush();
+    return { account: pub_(findAcc_(id), true), password: pw };
+  } finally { lock.releaseLock(); }
+}
+/** 관리자: 거래처 정보 고치기 */
+function adminUpdate_(id, profile, cert) {
+  const a = findAcc_(id);
+  if (!a) throw new Error('거래처를 찾지 못했어요');
+  const p = cleanProfile_(profile);
+  if ('company' in p && !p.company) throw new Error('상호는 비워 둘 수 없어요');
+  const lock = LockService.getScriptLock(); lock.waitLock(20000);
+  try {
+    const sh = accSheet_();
+    writeProfile_(sh, a.row, p);
+    if (profile && 'memo' in profile) sh.getRange(a.row, AC.memo).setValue(text_(clean_(profile.memo, 200)));
+    if (cert && cert.data) sh.getRange(a.row, AC.cert).setValue(saveCert_(a.id, p.company || a.company, cert));
+    SpreadsheetApp.flush();
+  } finally { lock.releaseLock(); }
+  return pub_(findAcc_(id), true);
+}
+
 function setAccount_(id, status) {
   if (!ACC_LABEL[status]) throw new Error('알 수 없는 상태예요');
   const a = findAcc_(id);
@@ -449,18 +607,24 @@ function setAccount_(id, status) {
   // 승인할 때 등급이 비어 있으면 신규 가입 기본 등급을 적어 둬요 (기본 등급을 나중에 바꿔도 그대로)
   if (status === 'approved' && !a.grade) sh.getRange(a.row, AC.grade).setValue(text_(defaultGrade_().name));
   SpreadsheetApp.flush();
-  return pub_(findAcc_(id));
+  return pub_(findAcc_(id), true);
 }
 
+/** 임시 비밀번호 → 거래처가 다음에 로그인하면 바꾸게 해요 */
 function resetPassword_(id) {
   const a = findAcc_(id);
   if (!a) throw new Error('거래처를 찾지 못했어요');
-  const chars = 'abcdefghjkmnpqrstuvwxyz23456789';
-  let pw = '';
-  for (let i = 0; i < 8; i++) pw += chars.charAt(Math.floor(Math.random() * chars.length));
-  const salt = salt_();
-  accSheet_().getRange(a.row, AC.salt, 1, 2).setValues([[salt, hash_(salt, pw)]]);
+  const pw = tempPw_(), salt = salt_();
+  const sh = accSheet_();
+  sh.getRange(a.row, AC.salt, 1, 2).setValues([[salt, hash_(salt, pw)]]);
+  sh.getRange(a.row, AC.mustChange).setValue('임시 비밀번호');
   return pw;
+}
+
+/** 처음 한 번 편집기에서 실행해 구글 드라이브 권한을 허용해요 (사업자등록증 저장용) */
+function 드라이브권한확인() {
+  const f = DriveApp.getRootFolder();
+  Logger.log('드라이브 권한 OK: ' + f.getName());
 }
 
 // ---------- 발주 기록 ----------
@@ -495,6 +659,10 @@ function checkOrder_(o) {
 
 function saveOrder_(acc, order) {
   checkOrder_(order);
+  // 세금계산서 때문에 사업자 정보가 다 있어야 발주할 수 있어요
+  if (acc.mustChange) throw new Error('임시 비밀번호를 먼저 바꿔 주세요 (오른쪽 위 내 정보)');
+  const miss = missing_(acc);
+  if (miss.length) throw new Error('내 정보에서 ' + miss.join(', ') + '을(를) 먼저 넣어 주세요');
   reprice_(acc, order);
   const lock = LockService.getScriptLock();
   lock.waitLock(20000);
