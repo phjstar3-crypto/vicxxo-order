@@ -51,7 +51,7 @@
   const categories = [...new Set(products.map((p) => p.category))];
   const newCats = new Set(products.filter((p) => p.isNew).map((p) => p.category));
   const newBadge = (cls) => `<span class="new-badge ${cls}" aria-label="신상품">NEW</span>`;
-  // BEST: 관리자가 주문 화면 미리보기에서 고른 인기 상품 (먼저 고른 순서대로)
+  // BEST: 관리자가 주문 화면 미리보기에서 고른 인기 상품 (카테고리 순서대로 보여 줘요)
   let BEST = (window.BEST_SKUS || []).filter((s) => bySku.has(s));
   let bestSet = new Set(BEST);
   const bestBadge = (cls) => `<span class="best-badge ${cls}" aria-label="인기 상품">BEST</span>`;
@@ -253,10 +253,10 @@
     const groups = {};
     for (const p of list) (groups[p.category] ||= []).push(p);
     // BEST 버튼이 켜져 있으면 고른 BEST 상품을 맨 위에 한 번 더 모아 보여 줘요 (카테고리 · 검색 조건도 따라요)
-    const inList = new Set(list.map((p) => p.sku));
-    const bestItems = state.best ? BEST.filter((s) => inList.has(s)).map((s) => bySku.get(s)) : [];
+    // 카테고리 순서 · 카테고리 안 순서는 아래 목록과 같아요
+    const bestItems = state.best ? list.filter((p) => bestSet.has(p.sku)) : [];
     const bestHtml = bestItems.length
-      ? `<section class="group group-best"><h2>${bestBadge("group-best")}<span class="best-title">인기 상품</span><span class="muted">${bestItems.length}</span></h2><div class="grid">${bestItems.map(cardHtml).join("")}</div></section>` : "";
+      ? `<section class="group group-best"><h2>${bestBadge("group-best")}<span class="best-title">인기 상품</span><span class="muted">${bestItems.length}</span><span class="best-desc">판매량과 고객 만족도가 높은 상품을 추천해 드립니다</span></h2><div class="grid">${bestItems.map(cardHtml).join("")}</div></section>` : "";
     $("#productList").innerHTML = Object.keys(groups).length
       ? bestHtml + Object.entries(groups).map(([cat, items]) =>
           `<section class="group"><h2>${esc(cat)}<span class="muted">${items.length}</span>${newCats.has(cat) ? newBadge("group-new") : ""}</h2><div class="grid">${items.map(cardHtml).join("")}</div></section>`
