@@ -187,6 +187,9 @@
 
   // ---- 거래처 등록 (미리 가입) · 정보 보기 · 고치기 ----
   const PF = window.ProfileForm;
+  // 처음 비밀번호는 이 창(탭)에서만 기억해요
+  const INIT_PW = "samyo-init-pw";
+  const initPw = () => { try { return sessionStorage.getItem(INIT_PW) || ""; } catch { return ""; } };
   function accDialog(a) {
     const isNew = !a;
     const v = a || {};
@@ -198,7 +201,8 @@
       ${!isNew && v.missing && v.missing.length ? `<p class="warn">비어 있는 정보: ${esc(v.missing.join(", "))}</p>` : ""}
       <form class="pf" novalidate>
         ${isNew ? `<label><span class="lb">메일 주소 (로그인 아이디)<b aria-hidden="true">*</b></span><input name="email" type="email" required maxlength="100" autocomplete="off"></label>
-        <label>등급<select name="grade" class="pf-sel">${state.grades.map((g) => `<option value="${esc(g.name)}"${g.isDefault ? " selected" : ""}>${esc(g.name)} · ${pct(g.rate)}%</option>`).join("")}</select></label>` : ""}
+        <label>등급<select name="grade" class="pf-sel">${state.grades.map((g) => `<option value="${esc(g.name)}"${g.isDefault ? " selected" : ""}>${esc(g.name)} · ${pct(g.rate)}%</option>`).join("")}</select></label>
+        <label><span class="lb">처음 비밀번호 (비우면 자동으로 만들어요 · 4자 이상)</span><input name="initPw" maxlength="100" autocomplete="off" spellcheck="false" value="${esc(initPw())}"></label>` : ""}
         ${PF.fields(v, { req: false, sameEmail: true })}
         ${!isNew && v.certUrl ? `<a class="pf-cert" href="${esc(/^https:\/\//.test(v.certUrl) ? v.certUrl : "#")}" target="_blank" rel="noopener">사업자등록증 보기 ↗</a>` : ""}
         <label>메모 (거래처에는 안 보여요)<input name="memo" maxlength="200" value="${esc(v.memo || "")}"></label>
@@ -208,6 +212,7 @@
     const form = d.querySelector("form"), err = d.querySelector(".err"), btn = d.querySelector(".go");
     PF.bind(form, { email: () => (isNew ? form.elements.email.value.trim() : v.email) });
     d.querySelector("[data-close]").addEventListener("click", () => d.close());
+    if (isNew) form.elements.initPw.addEventListener("input", () => { try { sessionStorage.setItem(INIT_PW, form.elements.initPw.value.trim()); } catch {} });
     form.addEventListener("submit", async (e) => {
       e.preventDefault();
       err.textContent = "";
@@ -220,7 +225,10 @@
         const key = window.AdminKey.get();
         if (isNew) {
           profile.email = form.elements.email.value.trim().toLowerCase();
-          const r = await API.createAccount(profile, form.elements.grade.value, cert, key);
+          const pw0 = form.elements.initPw.value.trim();
+          if (pw0 && pw0.length < 4) throw new Error("처음 비밀번호는 4자 이상으로 정해 주세요");
+          try { sessionStorage.setItem(INIT_PW, pw0); } catch {}
+          const r = await API.createAccount(profile, form.elements.grade.value, cert, key, pw0);
           state.list.push(r.account);
           d.close();
           state.filter = "approved";

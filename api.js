@@ -67,7 +67,7 @@
     async accounts(key) { const r = await call("accounts", { key }); return { accounts: r.accounts, grades: r.grades || [] }; },
     /** 거래처 등급 바꾸기 → 바뀐 거래처 */
     /** 거래처 미리 등록 → { account, password(임시) } */
-    async createAccount(profile, grade, cert, key) { const r = await call("createAccount", { profile, grade, cert, key }); return { account: r.account, password: r.password }; },
+    async createAccount(profile, grade, cert, key, password) { const r = await call("createAccount", { profile, grade, cert, key, password: password || "" }); return { account: r.account, password: r.password }; },
     /** 거래처 정보 고치기 → 바뀐 거래처 */
     async updateAccount(id, profile, cert, key) { return (await call("updateAccount", { id, profile, cert, key })).account; },
     async setGrade(id, grade, key) { return (await call("setGrade", { id, grade, key })).account; },
