@@ -63,6 +63,8 @@
     async deleteOrder(id, key) { await call("deleteOrder", { id, key }); return true; },
     /** 등급별 제품 사입가 비율 (rate = 소비자가 대비 0.01~1, "" 이면 등급 비율로) → 그 등급의 바뀐 전체 비율 */
     async setRate(sku, rate, key, grade) { return (await call("setRate", { sku, rate, key, grade })).rates; },
+    /** BEST 표시 켜기 · 끄기 → BEST SKU 목록 */
+    async setBest(sku, on, key) { return (await call("setBest", { sku, on: !!on, key })).best; },
     /** { accounts, grades } */
     async accounts(key) { const r = await call("accounts", { key }); return { accounts: r.accounts, grades: r.grades || [] }; },
     /** 거래처 등급 바꾸기 → 바뀐 거래처 */

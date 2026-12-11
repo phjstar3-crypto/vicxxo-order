@@ -463,3 +463,36 @@ pre {
 /* 내 정보 버튼 */
 .acct .acct-me { height: 40px; padding: 0 14px; border-radius: 12px; font-size: 14px; font-weight: 600; background: #e9f0f7; color: #1e4d76; position: relative; }
 .acct .acct-dot { position: absolute; top: 6px; right: 6px; width: 8px; height: 8px; border-radius: 50%; background: #d6343f; }
+
+/* ---------- BEST (관리자가 고른 인기 상품) ---------- */
+.best-badge {
+  display: inline-flex; align-items: center; justify-content: center;
+  background: #ffb800; color: #3b2a00; font-weight: 800; letter-spacing: .04em;
+  border-radius: 999px; line-height: 1; white-space: nowrap; pointer-events: none;
+}
+.card-best {
+  position: absolute; top: 10px; left: 10px; z-index: 2;
+  font-size: 12px; padding: 6px 10px;
+  box-shadow: 0 2px 8px rgba(160, 110, 0, .35), 0 0 0 2px #fff;
+}
+.group-best { font-size: 12px; padding: 5px 10px; }
+.group.group-best h2 { gap: 8px; }
+.best-title { font-weight: 800; }
+.chip.chip-best { font-weight: 800; letter-spacing: .03em; color: #8a5d00; }
+.chip.chip-best[aria-pressed="true"] { background: #ffb800; color: #3b2a00; }
+.chip.chip-best[aria-pressed="true"] .n { color: rgba(59, 42, 0, .55); }
+/* 관리자 미리보기: 카드마다 BEST 켜기 · 끄기 */
+.best-toggle {
+  position: absolute; top: 10px; left: 10px; z-index: 3;
+  border: 0; border-radius: 999px; padding: 6px 10px; cursor: pointer;
+  font: inherit; font-size: 12px; font-weight: 800; letter-spacing: .03em;
+  background: rgba(255, 255, 255, .92); color: #9aa1ab;
+  box-shadow: 0 1px 4px rgba(0, 27, 55, .15);
+}
+.best-toggle:hover { color: #8a5d00; }
+.best-toggle.on { background: #ffb800; color: #3b2a00; box-shadow: 0 2px 8px rgba(160, 110, 0, .35), 0 0 0 2px #fff; }
+.best-toggle:disabled { opacity: .6; cursor: wait; }
+@media (max-width: 700px) {
+  .card-best { top: 3px; left: 3px; font-size: 8px; padding: 3px 4px; letter-spacing: 0; box-shadow: 0 0 0 1.5px #fff; }
+  .best-toggle { top: 3px; left: 3px; font-size: 8px; padding: 3px 5px; }
+}

@@ -51,10 +51,14 @@
   const categories = [...new Set(products.map((p) => p.category))];
   const newCats = new Set(products.filter((p) => p.isNew).map((p) => p.category));
   const newBadge = (cls) => `<span class="new-badge ${cls}" aria-label="신상품">NEW</span>`;
+  // BEST: 관리자가 주문 화면 미리보기에서 고른 인기 상품 (먼저 고른 순서대로)
+  let BEST = (window.BEST_SKUS || []).filter((s) => bySku.has(s));
+  let bestSet = new Set(BEST);
+  const bestBadge = (cls) => `<span class="best-badge ${cls}" aria-label="인기 상품">BEST</span>`;
 
   // ---- 상태 ----
   // cats: 고른 카테고리들 (비어 있으면 '전체'). 여러 개 고를 수 있고, 다시 누르면 빠져요
-  const state = { q: "", cats: new Set(), cart: loadCart() };
+  const state = { q: "", cats: new Set(), best: true, cart: loadCart() };
 
   function loadCart() {
     try {
@@ -100,7 +104,10 @@
     const chip = (c, on) => `<button type="button" class="chip" data-cat="${esc(c)}" aria-pressed="${on}">${esc(c)}<span class="n">${c === "전체" ? products.length : counts[c]}</span>${newCats.has(c) ? newBadge("chip-new") : ""}</button>`;
     // '전체'는 따로 두고 나머지만 옆으로 밀리게 (폰에서 '전체'가 늘 보이도록)
     const sc = $("#categories .chips-scroll"), left = sc ? sc.scrollLeft : 0;
-    $("#categories").innerHTML = chip("전체", !state.cats.size) +
+    // BEST 버튼: 고른 상품이 있을 때만 (관리자 미리보기에는 늘 보여요)
+    const bestChip = BEST.length || ADMIN
+      ? `<button type="button" class="chip chip-best" data-best aria-pressed="${state.best}">BEST<span class="n">${BEST.length}</span></button>` : "";
+    $("#categories").innerHTML = chip("전체", !state.cats.size) + bestChip +
       `<div class="chips-scroll">${categories.map((c) => chip(c, state.cats.has(c))).join("")}</div>`;
     $("#categories .chips-scroll").scrollLeft = left;
   }
@@ -203,11 +210,30 @@
     renderCart();
   }
 
+  // ---- 관리자: BEST 표시 켜기 · 끄기 ----
+  async function toggleBest(sku, btn) {
+    let key = "";
+    try { key = sessionStorage.getItem("samyo-admin-key") || ""; } catch {}
+    if (!key) { toast("관리자 로그인이 풀렸어요. 관리자 화면에서 다시 로그인해 주세요"); return; }
+    const on = !bestSet.has(sku);
+    btn.disabled = true;
+    try {
+      BEST = ((await window.OrderAPI.setBest(sku, on, key)) || []).filter((s) => bySku.has(s));
+      bestSet = new Set(BEST);
+      renderChips(); renderList();
+      toast(on ? "BEST 상품으로 표시했어요" : "BEST 표시를 껐어요");
+    } catch (e) {
+      btn.disabled = false;
+      toast(/알 수 없는 요청/.test(e.message) ? "Apps Script를 새 버전으로 배포해야 써요" : e.message);
+    }
+  }
+
   function cardHtml(p) {
     const qty = state.cart[p.sku] || 0;
     const [prefix, title] = splitName(p.name);
-    return `<article class="card${qty ? " in-cart" : ""}${p.isNew ? " is-new" : ""}" data-sku="${p.sku}">
-      ${thumbHtml(p)}${p.isNew ? newBadge("card-new") : ""}
+    return `<article class="card${qty ? " in-cart" : ""}${p.isNew ? " is-new" : ""}${bestSet.has(p.sku) ? " is-best" : ""}" data-sku="${p.sku}">
+      ${thumbHtml(p)}${p.isNew ? newBadge("card-new") : ""}${bestSet.has(p.sku) && !ADMIN ? bestBadge("card-best") : ""}
+      ${ADMIN ? `<button type="button" class="best-toggle${bestSet.has(p.sku) ? " on" : ""}" data-best-sku aria-pressed="${bestSet.has(p.sku)}" title="BEST 표시 ${bestSet.has(p.sku) ? "끄기" : "켜기"}">★ BEST</button>` : ""}
       <div class="body">
         ${prefix ? `<div class="prefix">${esc(prefix)}</div>` : ""}
         <div class="name">${esc(title)}</div>
@@ -226,16 +252,20 @@
     $("#resultCount").textContent = `${list.length}개 상품`;
     const groups = {};
     for (const p of list) (groups[p.category] ||= []).push(p);
+    // BEST 버튼이 켜져 있으면 고른 BEST 상품을 맨 위에 한 번 더 모아 보여 줘요 (카테고리 · 검색 조건도 따라요)
+    const inList = new Set(list.map((p) => p.sku));
+    const bestItems = state.best ? BEST.filter((s) => inList.has(s)).map((s) => bySku.get(s)) : [];
+    const bestHtml = bestItems.length
+      ? `<section class="group group-best"><h2>${bestBadge("group-best")}<span class="best-title">인기 상품</span><span class="muted">${bestItems.length}</span></h2><div class="grid">${bestItems.map(cardHtml).join("")}</div></section>` : "";
     $("#productList").innerHTML = Object.keys(groups).length
-      ? Object.entries(groups).map(([cat, items]) =>
+      ? bestHtml + Object.entries(groups).map(([cat, items]) =>
           `<section class="group"><h2>${esc(cat)}<span class="muted">${items.length}</span>${newCats.has(cat) ? newBadge("group-new") : ""}</h2><div class="grid">${items.map(cardHtml).join("")}</div></section>`
         ).join("")
       : `<p class="muted">조건에 맞는 상품이 없습니다.</p>`;
   }
 
   function updateCard(sku) {
-    const el = document.querySelector(`.card[data-sku="${sku}"]`);
-    if (el) el.outerHTML = cardHtml(bySku.get(sku));
+    for (const el of document.querySelectorAll(`.card[data-sku="${sku}"]`)) el.outerHTML = cardHtml(bySku.get(sku));
   }
 
   // ---- 장바구니 ----
@@ -370,6 +400,7 @@
     $("#search").addEventListener("input", (e) => { state.q = e.target.value; renderList(); });
     $("#categories").addEventListener("click", (e) => {
       const b = e.target.closest(".chip"); if (!b) return;
+      if (b.hasAttribute("data-best")) { state.best = !state.best; renderChips(); renderList(); scrollListTop(); return; }
       const c = b.dataset.cat;
       if (c === "전체") state.cats.clear();
       else if (state.cats.has(c)) state.cats.delete(c);
@@ -393,6 +424,8 @@
     list.addEventListener("click", (e) => {
       const rb = ADMIN && e.target.closest("[data-rate]");
       if (rb) { editRate(rb.closest(".card").dataset.sku); return; }
+      const bt = e.target.closest("[data-best-sku]");
+      if (bt) { toggleBest(bt.closest(".card").dataset.sku, bt); return; }
       const zoom = e.target.closest("[data-zoom]");
       if (zoom) {
         const p = bySku.get(zoom.closest(".card").dataset.sku);
