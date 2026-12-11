@@ -68,7 +68,7 @@ function doPost(e) {
       case 'deleteOrder':   auth_(req.key); deleteOrder_(req.id); return json_({ ok: true });
       case 'setRate':       auth_(req.key); return json_({ ok: true, rates: setRate_(req.sku, req.rate, req.grade) });
       case 'accounts':      auth_(req.key); return json_({ ok: true, accounts: accRows_().map(function (r) { return pub_(acc_(r), true); }), grades: grades_() });
-      case 'createAccount': auth_(req.key); return json_(Object.assign({ ok: true }, createAccount_(req.profile, req.grade, req.cert)));
+      case 'createAccount': auth_(req.key); return json_(Object.assign({ ok: true }, createAccount_(req.profile, req.grade, req.cert, req.password)));
       case 'updateAccount': auth_(req.key); return json_({ ok: true, account: adminUpdate_(req.id, req.profile, req.cert) });
       case 'setGrade':      auth_(req.key); return json_({ ok: true, account: setGrade_(req.id, req.grade) });
       case 'saveGrades':    auth_(req.key); return json_({ ok: true, grades: saveGrades_(req.grades) });
@@ -423,6 +423,12 @@ function tempPw_() {
 function checkPw_(pw) {
   if (pw.length < 6 || pw.length > 100) throw new Error('비밀번호는 6자 이상으로 정해 주세요');
 }
+/** 관리자가 정하는 처음 비밀번호 (거래처가 첫 로그인 때 바꿔요) */
+function initPw_(pw) {
+  pw = String(pw).trim();
+  if (pw.length < 4 || pw.length > 100) throw new Error('처음 비밀번호는 4자 이상으로 정해 주세요');
+  return pw;
+}
 function email_(v, label) {
   const e = clean_(v, 100).toLowerCase();
   if (!EMAIL_RE.test(e)) throw new Error((label || '메일 주소') + '를 바르게 넣어 주세요');
@@ -561,7 +567,7 @@ function changePassword_(acc, current, next) {
 }
 
 /** 관리자: 거래처 미리 등록 (바로 승인 · 임시 비밀번호) → { account, password } */
-function createAccount_(profile, grade, cert) {
+function createAccount_(profile, grade, cert, password) {
   const p = cleanProfile_(profile);
   const id = email_(profile && profile.email);
   if (!p.company) throw new Error('상호를 넣어 주세요');
@@ -570,7 +576,7 @@ function createAccount_(profile, grade, cert) {
   try {
     if (findAcc_(id)) throw new Error('이미 등록된 메일 주소예요');
     const url = cert && cert.data ? saveCert_(id, p.company, cert) : '';
-    const pw = tempPw_(), salt = salt_();
+    const pw = password ? initPw_(password) : tempPw_(), salt = salt_();
     const sh = accSheet_();
     sh.appendRow(newRow_(id, ACC_LABEL.approved, new Date(), salt, hash_(salt, pw), g.name, url, '임시 비밀번호'));
     const row = sh.getLastRow();
