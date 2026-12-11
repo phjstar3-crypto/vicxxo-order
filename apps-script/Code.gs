@@ -20,6 +20,7 @@
  *  - setBest        : 상품 BEST 표시 켜기 / 끄기
  *  - setLink        : 상품 자세히 보기 링크(스마트스토어) 넣기 / 고치기 / 지우기
  *  - setGrade / saveGrades : 거래처 등급 바꾸기 / 등급 목록('사입가 등급' 탭) 저장
+ *  - sendStatement  : 거래명세서 발행 — PDF를 첨부해 메일 보내기 ('명세서 발송' 탭에 기록)
  * 사입가는 거래처 등급의 비율(예: VIP 50%, 일반 60%)로 정해지고, 발주를 받을 때 서버에서 다시 계산해요.
  *
  * 스크립트 속성(프로젝트 설정 → 스크립트 속성)
@@ -78,7 +79,8 @@ function doPost(e) {
       case 'saveGrades':    auth_(req.key); return json_({ ok: true, grades: saveGrades_(req.grades) });
       case 'setAccount':    auth_(req.key); return json_({ ok: true, account: setAccount_(req.id, req.status) });
       case 'resetPassword': auth_(req.key); return json_({ ok: true, password: resetPassword_(req.id) });
-      default:              return json_({ ok: false, error: '알 수 없는 요청이에요' });
+      case 'sendStatement': auth_(req.key); return json_(Object.assign({ ok: true }, sendStatement_(req.mail)));
+      default:             return json_({ ok: false, error: '알 수 없는 요청이에요' });
     }
   } catch (err) {
     return json_({ ok: false, error: String((err && err.message) || err) });
@@ -264,6 +266,42 @@ function linkSheet_() {
   if (sh.getRange(1, 1).getValue() !== 'SKU') sh.getRange(1, 1, 1, 4).setValues([['SKU', '상품명 (참고용)', '링크 (https://…)', '바꾼 시각']]);
   return sh;
 }
+// ---------- 거래명세서 발행: PDF를 첨부해 메일로 보내고 '명세서 발송' 탭에 기록 ----------
+const SEND_SHEET = '명세서 발송';
+function sendSheet_() {
+  const ss = SpreadsheetApp.getActive();
+  let sh = ss.getSheetByName(SEND_SHEET);
+  if (!sh) { sh = ss.insertSheet(SEND_SHEET); sh.setFrozenRows(1); }
+  if (sh.getRange(1, 1).getValue() !== '보낸 시각') sh.getRange(1, 1, 1, 8).setValues([['보낸 시각', '업체', '받는 메일', '참조', '제목', '예상 발송일', '합계 금액', '발주번호']]);
+  return sh;
+}
+function mails_(v, max) {
+  const list = String(v || '').split(/[,;\s]+/).map(function (x) { return x.trim(); }).filter(Boolean);
+  if (list.length > max) throw new Error('메일 주소가 너무 많아요');
+  list.forEach(function (x) { if (!EMAIL_RE.test(x) || x.length > 100) throw new Error('메일 주소를 확인해 주세요: ' + x); });
+  return list.join(',');
+}
+function sendStatement_(m) {
+  m = m || {};
+  const to = mails_(m.to, 5), cc = mails_(m.cc, 5);
+  if (!to) throw new Error('받는 메일 주소를 넣어 주세요');
+  const subject = clean_(m.subject, 200), body = String(m.body || '').slice(0, 10000);
+  if (!subject || !body.trim()) throw new Error('제목과 내용을 넣어 주세요');
+  const b64 = String(m.pdf || '');
+  if (!b64 || b64.length > 14e6) throw new Error('거래명세서 PDF를 만들지 못했어요');
+  const fname = (clean_(m.filename, 120).replace(/[\\/:*?"<>|]/g, '') || '거래명세서').replace(/\.pdf$/i, '') + '.pdf';
+  const pdf = Utilities.newBlob(Utilities.base64Decode(b64), 'application/pdf', fname);
+  if (MailApp.getRemainingDailyQuota() < 1 + (cc ? cc.split(',').length : 0)) throw new Error('오늘 보낼 수 있는 메일 수를 다 썼어요. 내일 다시 보내 주세요');
+  const opt = { name: clean_(m.fromName, 40) || '삼묘상점', attachments: [pdf] };
+  if (cc) opt.cc = cc;
+  MailApp.sendEmail(to, subject, body, opt);
+  try {
+    sendSheet_().appendRow([new Date(), text_(clean_(m.company, 60)), text_(to), text_(cc), text_(subject), text_(clean_(m.shipDate, 20)),
+      Number(m.amount) || 0, text_((Array.isArray(m.orders) ? m.orders : []).slice(0, 50).join(', '))]);
+  } catch (err) {}
+  return { sentAt: new Date().toISOString(), to: to };
+}
+
 function goodUrl_(u) {
   u = String(u || '').trim();
   return /^https:\/\/[^\s<>"']+$/.test(u) && u.length <= 500 ? u : '';
