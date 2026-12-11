@@ -369,7 +369,7 @@ function accRows_() {
 // 거래처가 적는 정보: 키 → [열, 최대 글자 수, 이름]
 const PROFILE = {
   company: [AC.company, 60, '상호'], person: [AC.person, 30, '담당자'], phone: [AC.phone, 30, '연락처'],
-  bizNo: [AC.bizNo, 20, '사업자번호'], ceo: [AC.ceo, 30, '대표자명'], bizType: [AC.bizType, 40, '업태'], bizItem: [AC.bizItem, 60, '종목'],
+  bizNo: [AC.bizNo, 20, '사업자번호'], ceo: [AC.ceo, 30, '대표자명'], bizType: [AC.bizType, 100, '업태'], bizItem: [AC.bizItem, 200, '종목'],
   addr: [AC.addr, 120, '주소'], addr2: [AC.addr2, 80, '상세 주소'], taxEmail: [AC.taxEmail, 100, '세금계산서 메일'],
 };
 // 발주하려면 꼭 있어야 하는 정보 (사업자등록증 포함)
