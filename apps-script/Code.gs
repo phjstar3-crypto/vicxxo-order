@@ -17,6 +17,7 @@
  *  - resolveRequest : 거래처의 수정 요청 반영 / 거절
  *  - deleteOrder    : 발주 삭제 (숨긴 '삭제된 발주' 시트로 옮겨 둬요. 발주번호는 다시 쓰지 않아요)
  *  - setRate        : 등급별 제품 사입가 비율
+ *  - setBest        : 상품 BEST 표시 켜기 / 끄기
  *  - setGrade / saveGrades : 거래처 등급 바꾸기 / 등급 목록('사입가 등급' 탭) 저장
  * 사입가는 거래처 등급의 비율(예: VIP 50%, 일반 60%)로 정해지고, 발주를 받을 때 서버에서 다시 계산해요.
  *
@@ -67,6 +68,7 @@ function doPost(e) {
       case 'resolveRequest': auth_(req.key); return json_({ ok: true, order: resolveRequest_(req.id, !!req.accept) });
       case 'deleteOrder':   auth_(req.key); deleteOrder_(req.id); return json_({ ok: true });
       case 'setRate':       auth_(req.key); return json_({ ok: true, rates: setRate_(req.sku, req.rate, req.grade) });
+      case 'setBest':       auth_(req.key); return json_({ ok: true, best: setBest_(req.sku, req.on) });
       case 'accounts':      auth_(req.key); return json_({ ok: true, accounts: accRows_().map(function (r) { return pub_(acc_(r), true); }), grades: grades_() });
       case 'createAccount': auth_(req.key); return json_(Object.assign({ ok: true }, createAccount_(req.profile, req.grade, req.cert, req.password)));
       case 'updateAccount': auth_(req.key); return json_({ ok: true, account: adminUpdate_(req.id, req.profile, req.cert) });
@@ -167,6 +169,27 @@ function setRate_(sku, rate, grade) {
   return rates_(g.name);
 }
 
+// ---------- BEST 상품 (관리자가 주문 화면 미리보기에서 켜고 꺼요) ----------
+// 스크립트 속성 BEST_SKUS 에 SKU 목록(JSON)을 넣어 둬요. 먼저 켠 상품이 앞에 와요.
+function best_() {
+  try {
+    const v = JSON.parse(PropertiesService.getScriptProperties().getProperty('BEST_SKUS') || '[]');
+    return Array.isArray(v) ? v.filter(function (s) { return typeof s === 'string' && s; }) : [];
+  } catch (e) { return []; }
+}
+function setBest_(sku, on) {
+  sku = clean_(sku, 60);
+  if (!sku) throw new Error('SKU가 없어요');
+  const lock = LockService.getScriptLock(); lock.waitLock(10000);
+  try {
+    const list = best_().filter(function (s) { return s !== sku; });
+    if (on) list.push(sku);
+    if (list.length > 300) throw new Error('BEST 상품은 300개까지 정할 수 있어요');
+    PropertiesService.getScriptProperties().setProperty('BEST_SKUS', JSON.stringify(list));
+    return list;
+  } finally { lock.releaseLock(); }
+}
+
 // ---------- 사입가 등급 ('사입가 등급' 탭: 등급 | 사입가 비율 | 신규 가입 기본) ----------
 // 거래처마다 '거래처' 탭 '등급' 열에 등급 이름이 있어요. 비어 있거나 없는 이름이면 '기본' 등급을 써요.
 const GRADE_SHEET = '사입가 등급';
@@ -218,14 +241,14 @@ function gradeOf_(a) {
 /** 거래처 화면에 주는 가격 정보 */
 function pricing_(a) {
   const g = gradeOf_(a);
-  return { grade: g.name, rate: g.rate, rates: rates_(g.name) };
+  return { grade: g.name, rate: g.rate, rates: rates_(g.name), best: best_() };
 }
 /** 관리자 미리보기: 모든 등급 + 등급별 제품 비율 */
 function adminPricing_() {
   const gs = grades_(), table = {};
   gs.forEach(function (g) { table[g.name] = {}; });
   rateRows_().forEach(function (x) { if (table[x.grade]) table[x.grade][x.sku] = x.rate; });
-  return { grades: gs, table: table };
+  return { grades: gs, table: table, best: best_() };
 }
 /** 거래처 등급 바꾸기 */
 function setGrade_(id, grade) {
