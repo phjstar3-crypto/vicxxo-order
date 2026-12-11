@@ -179,7 +179,8 @@
         <div class="rb-pop" hidden><input class="rb-q" type="search" placeholder="업체 이름 검색" autocomplete="off" /><ul class="rb-list" role="listbox"></ul></div></div>`;
     }
     const btn = box.querySelector(".rb-btn"), has = names.includes(cur);
-    btn.innerHTML = `<span>${has ? esc(cur) : "업체 고르기"}</span><small>${names.length}곳</small><i aria-hidden="true">▾</i>`;
+    const label = `<span>${has ? esc(cur) : "업체 고르기"}</span><small>${names.length}곳</small><i aria-hidden="true">▾</i>`;
+    if (btn.innerHTML !== label) btn.innerHTML = label; // 같으면 다시 그리지 않아요 (누르는 중에 글자가 바뀌지 않게)
     btn.classList.toggle("on", has);
     btn.setAttribute("aria-expanded", String(bookOpen));
     box.querySelector(".rb-pop").hidden = !bookOpen;
@@ -337,7 +338,10 @@
     if (e.key === "Escape" && bookOpen) { e.preventDefault(); setBookOpen(false); const b = $("#stmtRecvBook .rb-btn"); if (b) b.focus(); }
     if (e.key === "Enter" && e.target.classList.contains("rb-q")) { e.preventDefault(); const b = $("#stmtRecvBook [data-recall]"); if (b) b.click(); }
   });
-  document.addEventListener("click", (e) => { if (bookOpen && !e.target.closest("#stmtRecvBook")) setBookOpen(false); });
+  // 바깥을 누르면 닫혀요. 버튼 글자는 다시 그려지면서 화면에서 빠지기 때문에, 눌린 순간의 경로(composedPath)로 확인해요
+  document.addEventListener("click", (e) => {
+    if (bookOpen && !e.composedPath().some((n) => n && n.id === "stmtRecvBook")) setBookOpen(false);
+  });
 
   const fileBase = () => `거래명세서_${(recvKey || "업체").replace(/[\\/:*?"<>|]/g, "")}_${(doc.date || todayKey()).replace(/-/g, "")}`;
   on("#stmtPrint", "click", () => {
@@ -470,6 +474,8 @@
   const shipText = (v) => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v || ""); if (!m) return ""; const dt = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3])); return `${+m[2]}월 ${+m[3]}일 (${DOW[dt.getUTCDay()]})`; };
   const $i = (id) => document.getElementById(id);
   let iss = null; // 열려 있는 발행 창의 정보
+  // 우리 주소(시험 발송)인지: 이런 주소는 업체 메일로 기억하지 않아요
+  const ownOnly = (v) => { const l = String(v || "").split(/[,;\s]+/).filter(Boolean); return l.length > 0 && l.every((x) => /@sammyostore\.com$/i.test(x) || /^phjstar3@/i.test(x)); };
 
   function bankLine() {
     const line = String(doc.note || "").split(/\r?\n/).map((x) => x.trim()).find((x) => /은행|계좌/.test(x));
@@ -538,10 +544,11 @@
     const saved = load(MAIL_BOOK, {})[company] || {}, acc = acctMap[company] || {};
     iss = { company, lastShip: "", v: { company, person: String(s.person || "박희준").trim(), amount: won(model.tot.amount), bank: bankLine() } };
     $i("issSum").textContent = `${company} · 발주 ${model.orders.length}건 · ${won(model.tot.amount)}`;
-    $i("issTo").value = saved.to || acc.email || "";
+    // 받는 메일 · 번호: 가입한 거래처 정보가 먼저, 없으면 그 업체에 마지막으로 보낸 곳 (시험으로 고쳐 보낸 주소는 남기지 않아요)
+    $i("issTo").value = acc.email || (ownOnly(saved.to) ? "" : saved.to) || "";
     $i("issCc").value = load(CC_KEY, DEFAULT_CC);
     $i("issSubj").value = `[삼묘상점] ${company} 주문 건 거래명세서`;
-    $i("issTel").value = saved.tel || r.tel || acc.tel || "";
+    $i("issTel").value = r.tel || acc.tel || saved.tel || "";
     $i("issFile").textContent = `${fileBase()}.pdf`;
     $i("issShip").value = "";
     $i("issShip").min = todayKey();
@@ -550,11 +557,15 @@
     $i("issSend").disabled = false; $i("issSend").textContent = "메일 보내기";
     issueRefresh(true);
     $i("issueDialog").showModal();
-    if (!acctLoaded) loadAccounts().then(() => { // 거래처 메일을 늦게 받아 왔으면 채워요
-      const a = acctMap[company] || {};
-      if (iss && iss.company === company && !$i("issTo").value && a.email) $i("issTo").value = a.email;
-      if (iss && iss.company === company && !$i("issTel").value && a.tel) $i("issTel").value = a.tel;
-    });
+    if (!acctLoaded) {
+      const to0 = $i("issTo").value, tel0 = $i("issTel").value;
+      loadAccounts().then(() => { // 거래처 정보를 늦게 받아 왔으면, 아직 손대지 않은 칸만 바꿔요
+        const a = acctMap[company] || {};
+        if (!iss || iss.company !== company) return;
+        if (a.email && $i("issTo").value === to0) $i("issTo").value = a.email;
+        if (a.tel && $i("issTel").value === tel0 && !r.tel) $i("issTel").value = a.tel;
+      });
+    }
     loadH2P().catch(() => {}); // PDF 도구를 미리 받아 둬요
   }
 
@@ -637,7 +648,10 @@
         to, cc, subject: $i("issSubj").value.trim(), body: $i("issBody").value, pdf, filename: fileBase(),
         fromName: "삼묘상점", company: iss.company, shipDate: ship, amount: model.tot.amount, orders: model.orders.map((o) => o.id),
       }, window.AdminKey.get());
-      const mb = load(MAIL_BOOK, {}); mb[iss.company] = { to, tel: $i("issTel").value.trim() }; save(MAIL_BOOK, mb);
+      // 가입하지 않은 업체만 보낸 곳을 기억해요. 우리 주소(시험 발송)로 보낸 건 기억하지 않아요
+      if (!(acctMap[iss.company] || {}).email && !ownOnly(to)) {
+        const mb = load(MAIL_BOOK, {}); mb[iss.company] = { to, tel: $i("issTel").value.trim() }; save(MAIL_BOOK, mb);
+      }
       save(CC_KEY, cc);
       $i("issueDialog").close();
       toast(`${iss.company}에 거래명세서 메일을 보냈어요${res && res.from ? ` (보낸 주소 ${res.from})` : ""}`);
