@@ -465,52 +465,39 @@ pre {
 .acct .acct-dot { position: absolute; top: 6px; right: 6px; width: 8px; height: 8px; border-radius: 50%; background: #d6343f; }
 
 /* ---------- BEST (관리자가 고른 인기 상품) ---------- */
-/* NEW · BEST 표시는 카드 모서리에 작게 걸쳐서 사진을 가리지 않게 */
-.grid { padding-top: 8px; row-gap: 20px; }
-.card { overflow: visible; }
-.card .thumb { border-radius: 18px 18px 0 0; }
-.card-new { top: -8px; right: 8px; font-size: 11px; padding: 4px 8px; }
 .best-badge {
   display: inline-flex; align-items: center; justify-content: center;
   background: #ffb800; color: #3b2a00; font-weight: 800; letter-spacing: .04em;
   border-radius: 999px; line-height: 1; white-space: nowrap; pointer-events: none;
 }
-.card-best {
-  position: absolute; top: -8px; left: 8px; z-index: 2;
-  font-size: 11px; padding: 4px 8px;
-  box-shadow: 0 2px 6px rgba(160, 110, 0, .3), 0 0 0 2px #fff;
+/* 카드 왼쪽 위 모서리에 딱 맞춘 탭 (카드 둥근 모서리가 그대로 잘라 줘요) */
+.card-best, .card .best-toggle {
+  position: absolute; top: 0; left: 0; z-index: 2;
+  height: auto; min-width: 0; margin: 0; border: 0;
+  border-radius: 0 0 14px 0; padding: 7px 12px 7px 11px;
+  font: inherit; font-size: 12px; font-weight: 800; letter-spacing: .03em; line-height: 1;
 }
+.card-best { background: #ffb800; color: #3b2a00; box-shadow: none; }
+.card-best::before { content: "★"; margin-right: 2px; }
 .group-best { font-size: 12px; padding: 5px 10px; align-self: center; }
 .group.group-best h2 { gap: 8px; flex-wrap: wrap; }
 .best-title { font-weight: 800; }
-.best-desc { flex-basis: auto; font-size: 13px; font-weight: 500; color: var(--muted); letter-spacing: 0; }
+.best-desc { font-size: 13px; font-weight: 500; color: var(--muted); letter-spacing: 0; }
 .chip.chip-best { font-weight: 800; letter-spacing: .03em; color: #8a5d00; }
 .chip.chip-best[aria-pressed="true"] { background: #ffb800; color: #3b2a00; }
 .chip.chip-best[aria-pressed="true"] .n { color: rgba(59, 42, 0, .55); }
-/* 관리자 미리보기: 카드마다 BEST 켜기 · 끄기 (공통 button 크기를 쓰지 않게) */
-.card .best-toggle {
-  position: absolute; top: -8px; left: 8px; z-index: 3;
-  height: auto; min-width: 0; border: 0; border-radius: 999px; padding: 4px 8px; cursor: pointer;
-  font: inherit; font-size: 11px; font-weight: 800; letter-spacing: .03em; line-height: 1;
-  background: #fff; color: #9aa1ab;
-  box-shadow: 0 1px 4px rgba(0, 27, 55, .18);
-}
-.card .best-toggle:hover { color: #8a5d00; background: #fff8e1; }
+/* 관리자 미리보기: 같은 자리의 탭을 눌러 켜고 꺼요 (꺼져 있으면 흐린 회색) */
+.card .best-toggle { z-index: 3; cursor: pointer; background: rgba(240, 242, 245, .92); color: #a3aab3; }
+.card .best-toggle:hover { background: #fff3cc; color: #8a5d00; }
 .card .best-toggle:active { transform: none; }
-.card .best-toggle.on { background: #ffb800; color: #3b2a00; box-shadow: 0 2px 6px rgba(160, 110, 0, .3), 0 0 0 2px #fff; }
+.card .best-toggle.on { background: #ffb800; color: #3b2a00; }
 .card .best-toggle:disabled { opacity: .6; cursor: wait; }
+/* 사입가: % 표시와 금액이 칸보다 길면 금액을 다음 줄 오른쪽으로 */
+dl.price .wholesale { flex-wrap: wrap; gap: 0 6px; }
+dl.price .wholesale dd { margin-left: auto; }
 @media (max-width: 700px) {
-  .grid { padding-top: 0; }
-  .card .thumb { border-radius: 10px 10px 0 0; }
-  /* 폰: 칸 사이가 좁아서 모서리 안쪽에 아주 작게 */
-  .card-new, .card-best, .card .best-toggle {
-    top: 2px; font-size: 7px; padding: 2px 4px; letter-spacing: 0; box-shadow: 0 0 0 1px #fff;
-  }
-  .card-new { right: 2px; }
-  .card-best, .card .best-toggle { left: 2px; }
-  .card .best-toggle:not(.on) { box-shadow: 0 1px 3px rgba(0, 27, 55, .2); }
+  .card-best, .card .best-toggle { border-radius: 0 0 8px 0; padding: 3px 6px 3px 5px; font-size: 8px; letter-spacing: 0; }
   .best-desc { flex-basis: 100%; font-size: 11px; }
-  /* 관리자: % 버튼과 사입가가 칸을 넘지 않게 두 줄로 */
-  dl.price .wholesale { flex-wrap: wrap; gap: 0 4px; }
-  dl.price .wholesale dd { min-width: 0; }
+  dl.price .wholesale { gap: 0 4px; }
+  dl.price .wholesale dd { margin-left: 0; min-width: 0; }
 }
