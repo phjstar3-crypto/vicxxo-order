@@ -66,6 +66,10 @@
     /** { accounts, grades } */
     async accounts(key) { const r = await call("accounts", { key }); return { accounts: r.accounts, grades: r.grades || [] }; },
     /** 거래처 등급 바꾸기 → 바뀐 거래처 */
+    /** 거래처 미리 등록 → { account, password(임시) } */
+    async createAccount(profile, grade, cert, key) { const r = await call("createAccount", { profile, grade, cert, key }); return { account: r.account, password: r.password }; },
+    /** 거래처 정보 고치기 → 바뀐 거래처 */
+    async updateAccount(id, profile, cert, key) { return (await call("updateAccount", { id, profile, cert, key })).account; },
     async setGrade(id, grade, key) { return (await call("setGrade", { id, grade, key })).account; },
     /** 등급 목록 저장 [{ name, rate, isDefault, from }] → 저장된 등급 목록 */
     async saveGrades(grades, key) { return (await call("saveGrades", { grades, key })).grades; },

@@ -63,9 +63,12 @@
     if (!nav || !acc) return;
     const wrap = document.createElement("span");
     wrap.className = "acct";
-    wrap.innerHTML = `<span class="acct-name">${esc(acc.company)}</span><button type="button" class="ghost acct-out">로그아웃</button>`;
-    wrap.querySelector("button").addEventListener("click", () => Session.logout());
+    wrap.innerHTML = `<span class="acct-name">${esc(acc.company)}</span><button type="button" class="ghost acct-me">내 정보${needs(acc) ? `<i class="acct-dot" aria-label="입력할 정보가 있어요"></i>` : ""}</button><button type="button" class="ghost acct-out">로그아웃</button>`;
+    wrap.querySelector(".acct-me").addEventListener("click", () => openProfile(false));
+    wrap.querySelector(".acct-out").addEventListener("click", () => Session.logout());
     nav.prepend(wrap);
+    // 임시 비밀번호이거나 사업자 정보가 비어 있으면 바로 내 정보를 열어요
+    if (needs(acc)) setTimeout(() => openProfile(true), 300);
   }
   // 관리자 미리보기: 관리자 키로 로그인한 기기에서는 주문 화면을 볼 수 있어요 (발주는 막혀 있어요)
   function previewBar() {
@@ -182,31 +185,43 @@
   #site-gate .admin-in{margin:18px 0 0;padding-top:14px;border-top:1px solid #f0efed;font-size:13px}
   #site-gate .admin-in a{color:#9aa1aa;text-decoration:none;padding:6px}
   #site-gate .admin-in a:hover{color:#1e4d76;text-decoration:underline}
-  #site-gate .okbox{background:#e8f7ef;color:#11804c;border-radius:14px;padding:16px;font-size:14px;line-height:1.6;margin:4px 0 0}`;
+  #site-gate .okbox{background:#e8f7ef;color:#11804c;border-radius:14px;padding:16px;font-size:14px;line-height:1.6;margin:4px 0 0}
+  #site-gate .card.wide{width:min(560px,100%)}
+  #site-gate .hint.center{text-align:center;margin:10px 0 0}
+  #site-gate .pf label b{color:#d6343f;font-weight:600;margin-left:2px}
+  #site-gate .pf .file input{width:1px;height:1px;padding:0}
+  #site-gate .pf .pf-row .sub{height:48px}
+  #site-gate .pf .note{font-size:12px;color:#9aa1aa;margin:-4px 0 0}
+  #site-gate .pf .sec{margin:8px 0 0;padding-top:12px;border-top:1px solid #f0efed;font-size:14px;font-weight:700}`;
 
   let box;
-  function frame(inner) {
+  function frame(inner, wide) {
     if (!box) {
       const st = document.createElement("style"); st.textContent = css; document.head.appendChild(st);
       box = document.createElement("div"); box.id = "site-gate";
       document.body.appendChild(box);
     }
-    box.innerHTML = `<div class="card"><img src="images/logo.png" alt="삼묘상점"><h1>삼묘상점 거래처 전용</h1>${inner}</div>`;
+    box.scrollTop = 0;
+    box.innerHTML = `<div class="card${wide ? " wide" : ""}"><img src="images/logo.png" alt="삼묘상점"><h1>삼묘상점 거래처 전용</h1>${inner}</div>`;
     return box;
   }
   function message(msg) { frame(`<p class="lead">${esc(msg)}</p>`); }
 
   function showLogin(msg) {
-    const b = frame(`<p class="lead">가입 승인을 받은 아이디로 로그인해 주세요.</p>
+    const b = frame(`<p class="lead">가입 승인을 받은 메일 주소로 로그인해 주세요.</p>
       <form autocomplete="on">
-        <label>아이디<input name="loginId" autocomplete="username" autocapitalize="off" spellcheck="false" required></label>
+        <label>메일 주소<input name="loginId" type="email" autocomplete="username" autocapitalize="off" spellcheck="false" required></label>
         <label>비밀번호<input name="password" type="password" autocomplete="current-password" required></label>
         <button class="go" type="submit">로그인</button>
         <p class="err" role="alert">${esc(msg || "")}</p>
       </form>
       <p class="swap">처음이신가요? <button type="button" data-to="signup">가입 신청</button></p>
+      <p class="hint center">비밀번호를 잊었다면 삼묘상점에 연락해 주세요. 임시 비밀번호를 알려 드려요.</p>
       <p class="admin-in"><a href="admin.html">삼묘상점 관리자 로그인</a></p>`);
     const form = b.querySelector("form"), btn = b.querySelector(".go"), err = b.querySelector(".err");
+    // 예전 영문 아이디로도 로그인할 수 있게 메일 모양 검사는 하지 않아요
+    form.elements.loginId.type = "text";
+    form.elements.loginId.setAttribute("inputmode", "email");
     b.querySelector("[data-to]").addEventListener("click", () => showSignup());
     form.elements.loginId.focus();
     form.addEventListener("submit", async (e) => {
@@ -224,37 +239,43 @@
     });
   }
 
+  // 빈 필수 칸의 이름 (별표 빼고)
+  const labelOf = (el) => ((el.closest("label")?.querySelector(".lb") || {}).textContent || "필수 정보").replace("*", "").trim();
+
   function showSignup() {
-    const b = frame(`<p class="lead">가입 신청을 보내면 삼묘상점에서 확인 후 승인해 드려요.</p>
-      <form autocomplete="on">
-        <label>아이디<input name="loginId" autocomplete="username" autocapitalize="off" spellcheck="false" required pattern="[a-z0-9_]{4,20}" maxlength="20"></label>
-        <p class="hint">영문 소문자·숫자 4~20자</p>
+    const PF = window.ProfileForm;
+    const b = frame(`<p class="lead">가입 신청을 보내면 삼묘상점에서 확인 후 승인해 드려요.<br>세금계산서 발행을 위해 사업자 정보를 정확히 적어 주세요.</p>
+      <form autocomplete="on" class="pf" novalidate>
+        <label><span class="lb">메일 주소 (로그인 아이디)<b aria-hidden="true">*</b></span><input name="email" type="email" autocomplete="username" autocapitalize="off" spellcheck="false" required maxlength="100"></label>
         <div class="two">
-          <label>비밀번호<input name="password" type="password" autocomplete="new-password" required minlength="6"></label>
-          <label>비밀번호 확인<input name="password2" type="password" autocomplete="new-password" required minlength="6"></label>
+          <label><span class="lb">비밀번호<b aria-hidden="true">*</b></span><input name="password" type="password" autocomplete="new-password" required minlength="6"></label>
+          <label><span class="lb">비밀번호 확인<b aria-hidden="true">*</b></span><input name="password2" type="password" autocomplete="new-password" required minlength="6"></label>
         </div>
-        <p class="hint">6자 이상 · 삼묘상점도 알 수 없게 암호화해 저장해요</p>
-        <label>업체명<input name="company" autocomplete="organization" required maxlength="60"></label>
-        <div class="two">
-          <label>담당자<input name="person" autocomplete="name" required maxlength="30"></label>
-          <label>연락처<input name="phone" type="tel" autocomplete="tel" required maxlength="30"></label>
-        </div>
+        <p class="note">6자 이상 · 삼묘상점도 알 수 없게 암호화해 저장해요</p>
+        <p class="sec">사업자 정보</p>
+        ${PF.fields({}, { sameEmail: true })}
         <button class="go" type="submit">가입 신청</button>
         <p class="err" role="alert"></p>
       </form>
-      <p class="swap">이미 승인을 받았나요? <button type="button" data-to="login">로그인</button></p>`);
+      <p class="swap">이미 승인을 받았나요? <button type="button" data-to="login">로그인</button></p>`, true);
     const form = b.querySelector("form"), btn = b.querySelector(".go"), err = b.querySelector(".err");
+    PF.bind(form, { email: () => form.elements.email.value.trim() });
     b.querySelector("[data-to]").addEventListener("click", () => showLogin());
-    form.elements.loginId.addEventListener("input", (e) => { e.target.value = e.target.value.toLowerCase(); });
-    form.elements.loginId.focus();
+    form.elements.email.focus();
     form.addEventListener("submit", async (e) => {
       e.preventDefault();
-      const f = Object.fromEntries(new FormData(form));
-      if (f.password !== f.password2) { err.textContent = "비밀번호 두 개가 서로 달라요."; return; }
-      btn.disabled = true; btn.textContent = "보내는 중…"; err.textContent = "";
+      err.textContent = "";
+      const bad = [...form.querySelectorAll("[required]")].find((el) => el.type === "file" ? !el.files.length : !el.value.trim());
+      if (bad) { err.textContent = `${labelOf(bad)}을(를) 넣어 주세요.`; bad.focus(); return; }
+      if (!form.elements.email.checkValidity()) { err.textContent = "메일 주소를 바르게 넣어 주세요."; return; }
+      if (form.elements.password.value.length < 6) { err.textContent = "비밀번호는 6자 이상으로 정해 주세요."; return; }
+      if (form.elements.password.value !== form.elements.password2.value) { err.textContent = "비밀번호 두 개가 서로 달라요."; return; }
+      btn.disabled = true; btn.textContent = "보내는 중…";
       try {
-        await call("signup", { loginId: f.loginId.trim(), password: f.password, company: f.company, person: f.person, phone: f.phone });
-        const done = frame(`<div class="okbox"><b>가입 신청을 보냈어요.</b><br>삼묘상점에서 승인하면 <b>${esc(f.loginId.trim())}</b> 아이디와 정한 비밀번호로 로그인할 수 있어요.</div>
+        const { profile, cert } = await PF.read(form);
+        const email = form.elements.email.value.trim().toLowerCase();
+        await call("signup", { email, password: form.elements.password.value, profile, cert });
+        const done = frame(`<div class="okbox"><b>가입 신청을 보냈어요.</b><br>삼묘상점에서 승인하면 <b>${esc(email)}</b> 와 정한 비밀번호로 로그인할 수 있어요.</div>
           <p class="swap"><button type="button" data-to="login">로그인 화면으로</button></p>`);
         done.querySelector("[data-to]").addEventListener("click", () => showLogin());
       } catch (x) {
@@ -263,6 +284,78 @@
       }
     });
   }
+
+  // ---- 내 정보 · 비밀번호 바꾸기 ----
+  // 임시 비밀번호로 들어왔거나 사업자 정보가 비어 있으면 처음에 바로 열고, 다 채울 때까지 닫을 수 없어요.
+  const needs = (a) => !!(a && (a.mustChange || (a.missing && a.missing.length)));
+  function openProfile(force) {
+    const PF = window.ProfileForm, a = Session.account;
+    if (!PF || !a) return;
+    const d = PF.modal(`
+      <h2>내 정보</h2>
+      <p class="lead">${a.email ? `로그인 메일 <b>${esc(a.email)}</b>` : `아이디 <b>${esc(a.id)}</b>`} · 세금계산서는 아래 정보로 발행돼요.</p>
+      ${a.mustChange ? `<p class="warn"><b>임시 비밀번호로 로그인했어요.</b> 아래에서 새 비밀번호로 바꿔 주세요.</p>` : ""}
+      ${a.missing && a.missing.length ? `<p class="warn">발주하려면 <b>${esc(a.missing.join(", "))}</b>을(를) 채워 주세요.</p>` : ""}
+      <form class="pf" novalidate>
+        ${PF.fields(a, {})}
+        <p class="sec">비밀번호 바꾸기${a.mustChange ? "" : ` <small style="font-weight:400;color:#9aa1aa">(바꿀 때만 적어 주세요)</small>`}</p>
+        <label>지금 비밀번호${a.mustChange ? " (받은 임시 비밀번호)" : ""}<input name="current" type="password" autocomplete="current-password"></label>
+        <div class="two">
+          <label>새 비밀번호<input name="next" type="password" autocomplete="new-password" minlength="6"></label>
+          <label>새 비밀번호 확인<input name="next2" type="password" autocomplete="new-password" minlength="6"></label>
+        </div>
+        <p class="err" role="alert"></p>
+        <div class="acts">
+          <button type="button" class="ghost" data-out>로그아웃</button><span class="sp"></span>
+          ${force ? "" : `<button type="button" data-close>닫기</button>`}
+          <button type="submit" class="go">저장</button>
+        </div>
+      </form>`);
+    const form = d.querySelector("form"), err = d.querySelector(".err"), btn = d.querySelector(".go");
+    PF.bind(form, { email: () => a.email });
+    if (force) d.addEventListener("cancel", (e) => e.preventDefault());   // Esc 로 닫히지 않게
+    d.querySelector("[data-close]")?.addEventListener("click", () => d.close());
+    d.querySelector("[data-out]").addEventListener("click", () => Session.logout());
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      err.textContent = "";
+      const f = form.elements, pw = { cur: f.current.value, next: f.next.value, next2: f.next2.value };
+      const bad = [...form.querySelectorAll("[required]")].find((el) => el.type === "file" ? !el.files.length : !el.value.trim());
+      if (bad) { err.textContent = `${labelOf(bad)}을(를) 넣어 주세요.`; bad.focus(); return; }
+      const wantPw = a.mustChange || pw.cur || pw.next || pw.next2;
+      if (wantPw) {
+        if (!pw.cur) { err.textContent = "지금 비밀번호를 넣어 주세요."; f.current.focus(); return; }
+        if (pw.next.length < 6) { err.textContent = "새 비밀번호는 6자 이상으로 정해 주세요."; f.next.focus(); return; }
+        if (pw.next !== pw.next2) { err.textContent = "새 비밀번호 두 개가 서로 달라요."; f.next2.focus(); return; }
+      }
+      btn.disabled = true; btn.textContent = "저장 중…";
+      try {
+        const token = Session.token;
+        let acc = null;
+        if (wantPw) {
+          acc = (await call("changePassword", { token, current: pw.cur, password: pw.next })).account;
+          // 비밀번호는 바뀌었어요: 정보 저장이 실패해도 다시 바꾸지 않게 비워 둬요
+          f.current.value = f.next.value = f.next2.value = ""; a.mustChange = false;
+          Session.set({ ...Session.get(), account: acc });
+        }
+        const { profile, cert } = await PF.read(form);
+        acc = (await call("updateProfile", { token, profile, cert })).account;
+        Session.set({ ...Session.get(), account: acc });
+        d.close();
+        document.querySelectorAll(".acct-name:not(.preview)").forEach((el) => { el.textContent = acc.company; });
+        if (!needs(acc)) document.querySelectorAll(".acct-dot").forEach((el) => el.remove());
+        const form2 = document.getElementById("orderForm");
+        if (form2 && form2.elements.company) form2.elements.company.value = acc.company;
+        if (needs(acc)) openProfile(true);
+        else toast2(wantPw ? "비밀번호와 정보를 저장했어요" : "내 정보를 저장했어요");
+      } catch (x) {
+        err.textContent = x.message;
+        btn.disabled = false; btn.textContent = "저장";
+      }
+    });
+  }
+  function toast2(m) { if (typeof window.toast === "function") window.toast(m); }
+  window.openProfile = () => openProfile(false);
 
   async function start() {
     document.documentElement.classList.add("locked");

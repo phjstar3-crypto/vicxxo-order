@@ -460,3 +460,6 @@ pre {
 }/* 관리자 미리보기: 어느 등급 가격으로 볼지 */
 .grade-pick { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: #1e4d76; font-weight: 600; }
 .grade-pick select { height: 34px; border-radius: 10px; border: 1px solid #c9d7e6; background: #fff; color: #1e4d76; font: inherit; padding: 0 8px; }
+/* 내 정보 버튼 */
+.acct .acct-me { height: 40px; padding: 0 14px; border-radius: 12px; font-size: 14px; font-weight: 600; background: #e9f0f7; color: #1e4d76; position: relative; }
+.acct .acct-dot { position: absolute; top: 6px; right: 6px; width: 8px; height: 8px; border-radius: 50%; background: #d6343f; }

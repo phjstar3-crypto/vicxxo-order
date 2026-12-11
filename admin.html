@@ -6,8 +6,8 @@
   <meta name="robots" content="noindex" />
   <title>삼묘상점 관리자</title>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" />
-  <link rel="stylesheet" href="style.css?v=20261210a" />
-  <link rel="stylesheet" href="orders.css?v=20261210a" />
+  <link rel="stylesheet" href="style.css?v=20261211a" />
+  <link rel="stylesheet" href="orders.css?v=20261211a" />
 </head>
 <body class="admin-page" data-mode="admin">
   <header class="topbar no-print">
@@ -71,9 +71,10 @@
       <h2>임시 비밀번호</h2>
       <p class="muted" id="pwFor"></p>
       <p class="temp-pw" id="pwValue"></p>
-      <p class="muted">이 비밀번호를 거래처에 알려 주세요. 이 창을 닫으면 다시 볼 수 없어요.</p>
+      <p class="muted">이 비밀번호를 거래처에 알려 주세요. 이 창을 닫으면 다시 볼 수 없어요. 거래처가 로그인하면 새 비밀번호로 바꾸고 비어 있는 정보를 채우게 돼요.</p>
       <div class="actions">
-        <button id="pwCopy" type="button">복사</button>
+        <button id="pwGuide" type="button">안내 문자 복사</button>
+        <button id="pwCopy" type="button">비밀번호 복사</button>
         <button id="pwClose" type="button" class="primary">닫기</button>
       </div>
     </form>
@@ -191,6 +192,7 @@
     <section class="panel acc-panel">
       <div class="acc-head">
         <h2>거래처 관리</h2>
+        <button type="button" id="accAdd" class="primary acc-add">+ 거래처 등록</button>
         <div class="seg acc-seg" role="tablist" aria-label="가입 상태">
           <button type="button" data-af="pending" aria-pressed="true">승인 대기</button>
           <button type="button" data-af="approved" aria-pressed="false">승인</button>
@@ -216,11 +218,12 @@
   <div id="toast" class="toast no-print" role="status" aria-live="polite"></div>
 
   <script src="config.js"></script>
-  <script src="order-doc.js?v=20261210a"></script>
-  <script src="excel.js?v=20261210a"></script>
-  <script src="api.js?v=20261210a"></script>
-  <script src="orders.js?v=20261210a"></script>
-  <script src="admin.js?v=20261210a"></script>
-  <script src="statement.js?v=20261210a"></script>
+  <script src="order-doc.js?v=20261211a"></script>
+  <script src="excel.js?v=20261211a"></script>
+  <script src="api.js?v=20261211a"></script>
+  <script src="orders.js?v=20261211a"></script>
+  <script src="profile.js?v=20261211a"></script>
+  <script src="admin.js?v=20261211a"></script>
+  <script src="statement.js?v=20261211a"></script>
 </body>
 </html>
