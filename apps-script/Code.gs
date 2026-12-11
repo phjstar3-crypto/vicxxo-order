@@ -268,6 +268,7 @@ function linkSheet_() {
 }
 // ---------- 거래명세서 발행: PDF를 첨부해 메일로 보내고 '명세서 발송' 탭에 기록 ----------
 const SEND_SHEET = '명세서 발송';
+const BRAND_FROM = 'lakepark@sammyostore.com';
 function sendSheet_() {
   const ss = SpreadsheetApp.getActive();
   let sh = ss.getSheetByName(SEND_SHEET);
@@ -292,14 +293,19 @@ function sendStatement_(m) {
   const fname = (clean_(m.filename, 120).replace(/[\\/:*?"<>|]/g, '') || '거래명세서').replace(/\.pdf$/i, '') + '.pdf';
   const pdf = Utilities.newBlob(Utilities.base64Decode(b64), 'application/pdf', fname);
   if (MailApp.getRemainingDailyQuota() < 1 + (cc ? cc.split(',').length : 0)) throw new Error('오늘 보낼 수 있는 메일 수를 다 썼어요. 내일 다시 보내 주세요');
-  const opt = { name: clean_(m.fromName, 40) || '삼묘상점', attachments: [pdf] };
+  // 보내는 주소: Gmail '다른 주소에서 메일 보내기'에 BRAND_FROM 이 등록돼 있으면 그 주소로, 아니면 이 계정으로 보내고 답장은 BRAND_FROM 으로 받아요
+  const opt = { name: clean_(m.fromName, 40) || '삼묘상점', attachments: [pdf], replyTo: BRAND_FROM };
   if (cc) opt.cc = cc;
-  MailApp.sendEmail(to, subject, body, opt);
+  let alias = false;
+  try { alias = GmailApp.getAliases().indexOf(BRAND_FROM) >= 0; } catch (err) {}
+  if (alias) GmailApp.sendEmail(to, subject, body, Object.assign({ from: BRAND_FROM }, opt));
+  else MailApp.sendEmail(to, subject, body, opt);
+  const from = alias ? BRAND_FROM : Session.getEffectiveUser().getEmail();
   try {
     sendSheet_().appendRow([new Date(), text_(clean_(m.company, 60)), text_(to), text_(cc), text_(subject), text_(clean_(m.shipDate, 20)),
       Number(m.amount) || 0, text_((Array.isArray(m.orders) ? m.orders : []).slice(0, 50).join(', '))]);
   } catch (err) {}
-  return { sentAt: new Date().toISOString(), to: to };
+  return { sentAt: new Date().toISOString(), to: to, from: from };
 }
 
 function goodUrl_(u) {
