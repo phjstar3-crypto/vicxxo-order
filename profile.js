@@ -61,8 +61,8 @@
         ${input("ceo", "대표자명", v, { req: q, max: 30 })}
       </div>
       <div class="two">
-        ${input("bizType", "업태", v, { req: q, max: 40, ph: "예: 소매" })}
-        ${input("bizItem", "종목", v, { req: q, max: 60, ph: "예: 문구, 잡화" })}
+        ${input("bizType", "업태", v, { req: q, max: 100, ph: "예: 소매" })}
+        ${input("bizItem", "종목", v, { req: q, max: 200, ph: "예: 문구, 잡화" })}
       </div>
       <div class="two">
         ${input("person", "담당자", v, { req: q, max: 30, auto: "name" })}
