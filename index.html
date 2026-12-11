@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>삼묘상점 도매몰</title>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" />
-  <link rel="stylesheet" href="style.css?v=20261211h" />
+  <link rel="stylesheet" href="style.css?v=20261211i" />
 </head>
 <body>
   <header class="topbar">
@@ -106,19 +106,30 @@
 
   <dialog id="zoomDialog" class="zoom">
     <img id="zoomImg" alt="" />
-    <p id="zoomName"></p>
+    <div class="zoom-foot">
+      <p id="zoomName"></p>
+      <a id="zoomLink" class="zoom-link" target="_blank" rel="noopener noreferrer" hidden>해당 상품 자세히 보기 <span aria-hidden="true">↗</span></a>
+    </div>
+    <form id="zoomEdit" class="zoom-edit" hidden autocomplete="off">
+      <label for="zoomUrl">상품 자세히 보기 링크 <small>(관리자만 보여요 · 비우고 저장하면 버튼이 사라져요)</small></label>
+      <div class="zoom-edit-row">
+        <input id="zoomUrl" type="url" inputmode="url" placeholder="https://smartstore.naver.com/sammyo/products/…" />
+        <button type="submit" class="primary">저장</button>
+      </div>
+      <p id="zoomMsg" class="zoom-msg" role="status"></p>
+    </form>
   </dialog>
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
-  <script src="config.js?v=20261211h"></script>
+  <script src="config.js?v=20261211i"></script>
   <script src="data/locked.js"></script>
   <script src="data/images.js"></script>
   <script src="data/discontinued.js"></script>
   <script src="data/new.js"></script>
   <!-- 로그인하면 아래 순서대로 불러와요 -->
   <!-- 파일을 고치면 v= 값을 바꿔 주세요. 그래야 브라우저가 예전 파일 대신 새 파일을 받아요 -->
-  <script src="profile.js?v=20261211h"></script>
-  <script src="gate.js?v=20261211h" data-next="order-doc.js?v=20261211h excel.js?v=20261211h api.js?v=20261211h app.js?v=20261211h"></script>
+  <script src="profile.js?v=20261211i"></script>
+  <script src="gate.js?v=20261211i" data-next="order-doc.js?v=20261211i excel.js?v=20261211i api.js?v=20261211i app.js?v=20261211i"></script>
 </body>
 </html>

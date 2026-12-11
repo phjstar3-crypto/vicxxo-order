@@ -218,6 +218,22 @@ dialog.zoom {
 }
 dialog.zoom img { width: 100%; height: auto; aspect-ratio: 1; object-fit: contain; background: #fff; display: block; }
 dialog.zoom p { margin: 0; padding: 14px 18px; font-size: 15px; font-weight: 600; }
+/* 확대 화면 아래: 상품명 + 해당 상품 자세히 보기(스마트스토어) · 관리자 링크 입력 */
+dialog.zoom .zoom-foot { display: flex; align-items: center; gap: 12px; padding: 12px 14px 12px 18px; cursor: default; }
+dialog.zoom .zoom-foot p { padding: 0; flex: 1; min-width: 0; }
+.zoom-link { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 40px; padding: 0 16px; border-radius: 12px; background: var(--accent); color: #fff; font-size: 14px; font-weight: 700; text-decoration: none; white-space: nowrap; }
+.zoom-link:hover { background: var(--accent-strong); }
+.zoom-link[hidden], .zoom-edit[hidden] { display: none; }
+dialog.zoom .zoom-edit { display: grid; gap: 6px; padding: 12px 18px 14px; border-top: 1px dashed #d5dbe2; cursor: default; background: #f6f9fc; }
+.zoom-edit label { font-size: 12.5px; font-weight: 700; color: var(--sub); }
+.zoom-edit label small { font-weight: 500; color: var(--muted); }
+.zoom-edit-row { display: flex; gap: 8px; }
+.zoom-edit input { flex: 1; min-width: 0; height: 40px; border-radius: 10px; border: 1px solid #d5dbe2; padding: 0 10px; font-size: 14px; background: #fff; }
+.zoom-edit .zoom-edit-row button { flex: none; height: 40px; padding: 0 18px; font-size: 14px; }
+/* 관리자: 입력 칸까지 화면에 다 들어오게 사진을 조금 작게 */
+dialog.zoom:has(.zoom-edit:not([hidden])) { --zs: min(600px, calc(100vw - 32px), calc(100dvh - 250px)); }
+dialog.zoom .zoom-msg { padding: 0; min-height: 1.2em; font-size: 12.5px; font-weight: 500; color: var(--muted); }
+@media (max-width: 700px) { dialog.zoom .zoom-foot { flex-wrap: wrap; } .zoom-link { width: 100%; justify-content: center; } }
 
 /* 주문 목록 */
 .cart {

@@ -211,6 +211,39 @@
   }
 
   // ---- 관리자: BEST 표시 켜기 · 끄기 ----
+  // ---------- 상품 자세히 보기 (스마트스토어 링크) ----------
+  let LINKS = Object.assign({}, window.PRODUCT_LINKS || {}), zoomSku = "";
+  function showLink(sku) {
+    const a = $("#zoomLink"), u = LINKS[sku] || "";
+    if (/^https:\/\//.test(u)) { a.href = u; a.hidden = false; } else { a.removeAttribute("href"); a.hidden = true; }
+  }
+  function openZoom(p) {
+    LINKS = window.PRODUCT_LINKS || LINKS;
+    zoomSku = p.sku;
+    $("#zoomImg").src = p.image; $("#zoomName").textContent = p.name;
+    showLink(p.sku);
+    const f = $("#zoomEdit"); f.hidden = !ADMIN;
+    if (ADMIN) { $("#zoomUrl").value = LINKS[p.sku] || ""; $("#zoomMsg").textContent = LINKS[p.sku] ? "" : "아직 링크가 없어요. 거래처 화면에는 버튼이 안 보여요."; }
+    $("#zoomDialog").showModal();
+  }
+  async function saveLink() {
+    const sku = zoomSku, p = bySku.get(sku); if (!sku || !p) return;
+    let key = "";
+    try { key = sessionStorage.getItem("samyo-admin-key") || ""; } catch {}
+    if (!key) { $("#zoomMsg").textContent = "관리자 로그인이 풀렸어요. 관리자 화면에서 다시 로그인해 주세요"; return; }
+    const url = $("#zoomUrl").value.trim();
+    if (url && !/^https:\/\/\S+$/.test(url)) { $("#zoomMsg").textContent = "https:// 로 시작하는 주소를 넣어 주세요"; return; }
+    const btn = $("#zoomEdit button"); btn.disabled = true; $("#zoomMsg").textContent = "저장하는 중…";
+    try {
+      LINKS = (await window.OrderAPI.setLink(sku, url, p.name, key)) || {};
+      window.PRODUCT_LINKS = LINKS;
+      showLink(sku);
+      $("#zoomMsg").textContent = url ? "저장했어요. 거래처 화면에도 바로 반영돼요." : "링크를 지웠어요.";
+    } catch (e) {
+      $("#zoomMsg").textContent = /알 수 없는 요청/.test(e.message) ? "Apps Script를 새 버전으로 배포해야 써요" : e.message;
+    } finally { btn.disabled = false; }
+  }
+
   async function toggleBest(sku, btn) {
     let key = "";
     try { key = sessionStorage.getItem("samyo-admin-key") || ""; } catch {}
@@ -429,8 +462,7 @@
       const zoom = e.target.closest("[data-zoom]");
       if (zoom) {
         const p = bySku.get(zoom.closest(".card").dataset.sku);
-        $("#zoomImg").src = p.image; $("#zoomName").textContent = p.name;
-        $("#zoomDialog").showModal();
+        openZoom(p);
         return;
       }
       const b = e.target.closest("button[data-d]"); if (!b) return;
@@ -545,7 +577,14 @@
 
     $("#doneClose").addEventListener("click", () => $("#orderDialog").close());
     $("#closeDialog").addEventListener("click", () => $("#orderDialog").close());
-    $("#zoomDialog").addEventListener("click", () => $("#zoomDialog").close());
+    // 사진이나 바깥을 누르면 닫혀요. 아래 칸(상품명 · 자세히 보기 · 관리자 링크 입력)은 눌러도 안 닫혀요
+    $("#zoomDialog").addEventListener("click", (e) => {
+      if (e.target.closest(".zoom-edit")) return;
+      if (e.target.closest("#zoomLink")) { setTimeout(() => $("#zoomDialog").close(), 0); return; }
+      if (e.target.closest(".zoom-foot")) return;
+      $("#zoomDialog").close();
+    });
+    $("#zoomEdit").addEventListener("submit", (e) => { e.preventDefault(); saveLink(); });
     $("#cartFab").addEventListener("click", () => $("#cart").scrollIntoView({ behavior: "smooth" }));
     // 맨 위로: 조금 내려가면 나타나요
     const topFab = $("#topFab");

@@ -65,6 +65,7 @@
     async setRate(sku, rate, key, grade) { return (await call("setRate", { sku, rate, key, grade })).rates; },
     /** BEST 표시 켜기 · 끄기 → BEST SKU 목록 */
     async setBest(sku, on, key) { return (await call("setBest", { sku, on: !!on, key })).best; },
+    async setLink(sku, url, name, key) { return (await call("setLink", { sku, url: url || "", name: name || "", key })).links; },
     /** { accounts, grades } */
     async accounts(key) { const r = await call("accounts", { key }); return { accounts: r.accounts, grades: r.grades || [] }; },
     /** 거래처 등급 바꾸기 → 바뀐 거래처 */
