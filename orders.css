@@ -523,3 +523,42 @@ button.ghost { height: 40px; padding: 0 16px; border-radius: 12px; font-size: 14
   .acc-grade select { flex: 1; }
   .acc-add { order: 3; flex: 1 1 100%; }
 }
+
+/* 거래명세서 발행 (statement.js) */
+.toolbar .tools button.issue { background: var(--navy, #1e4d76); color: #fff; }
+.toolbar .tools button.issue:hover { background: var(--navy-strong, #163a5a); }
+.issue-dialog { width: min(640px, calc(100vw - 32px)); max-height: calc(100vh - 48px); overflow-y: auto; }
+.issue-dialog .gate-card { gap: 14px; }
+.issue-dialog .gate-card .muted { margin: -6px 0 0; }
+.iss-sec { display: grid; gap: 8px; padding-top: 14px; border-top: 1px solid var(--line); }
+.iss-sec h3 { margin: 0 0 2px; font-size: 15px; color: #1e4d76; }
+.iss-sec h3 small { margin-left: 6px; font-size: 12px; font-weight: 500; color: var(--muted); }
+.iss-f { display: grid; grid-template-columns: 84px minmax(0, 1fr); align-items: center; gap: 8px; font-size: 13px; color: var(--sub); }
+.iss-f.iss-top { align-items: start; }
+.iss-f.iss-top { padding-top: 0; }
+.issue-dialog .gate-card .iss-f input { height: 42px; border-radius: 10px; font-size: 14px; padding: 0 12px; background: var(--fill); }
+.issue-dialog .gate-card .iss-f input[type="date"] { max-width: 200px; }
+.iss-f textarea { width: 100%; border: 0; border-radius: 10px; background: var(--fill); padding: 10px 12px; font: inherit; font-size: 13.5px; line-height: 1.6; color: var(--text); resize: vertical; outline: none; }
+.iss-f textarea:focus { background: #fff; box-shadow: 0 0 0 2px #1e4d76; }
+.issue-dialog .gate-card .iss-f input:focus { background: #fff; box-shadow: 0 0 0 2px #1e4d76; }
+.iss-hint { margin: 0 0 0 92px; font-size: 12px; color: var(--muted); }
+.iss-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-left: 92px; }
+.iss-att { font-size: 12px; color: var(--muted); word-break: break-all; }
+.iss-att b { color: var(--sub); font-weight: 600; }
+.iss-row button.ghost { height: 34px; font-size: 13px; flex: none; }
+.iss-err { margin: 0; padding: 10px 12px; border-radius: 10px; background: var(--accent-soft); color: var(--accent); font-size: 13px; }
+@media (max-width: 640px) {
+  .iss-f { grid-template-columns: 1fr; gap: 4px; }
+  .iss-hint, .iss-row { margin-left: 0; }
+}
+/* PDF로 만들 때: 화면 밖에서 A4 폭으로 그려요 */
+.pdf-stage { position: fixed; left: -10000px; top: 0; width: 703px; background: #fff; }
+.stmt.pdf { max-width: none; width: 703px; background: #fff; }
+.stmt.pdf .stmt-scroll { overflow: visible; }
+.stmt.pdf .stmt-table { min-width: 0; }
+.stmt.pdf .stmt-parties { grid-template-columns: 1fr 1fr; }
+.stmt.pdf .stmt-total { grid-template-columns: auto minmax(0, 1fr); }
+.stmt.pdf .stmt-total dl { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.stmt.pdf .stmt-table col.c-dt { width: 86px; } .stmt.pdf .stmt-table col.c-br { width: 72px; } .stmt.pdf .stmt-table col.c-nt { width: 104px; }
+.stmt.pdf .doc-table.stmt-table col.c-n { width: 88px; } .stmt.pdf .doc-table.stmt-table col.c-q { width: 48px; }
+.stmt.pdf .stmt-table th, .stmt.pdf .stmt-table td { padding-left: 6px; padding-right: 6px; }

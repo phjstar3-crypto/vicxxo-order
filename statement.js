@@ -142,6 +142,7 @@
   const SKIP = ["테스트", "마중"];
   const telFmt = (t) => { const d = String(t || "").replace(/\D/g, ""); return /^01\d{8,9}$/.test(d) ? d.replace(/^(\d{3})(\d{3,4})(\d{4})$/, "$1-$2-$3") : String(t || ""); };
   let acctLoaded = false;
+  const acctMap = {}; // 상호 → { email, tel } (발행할 때 받는 메일 · 번호로 써요)
   async function loadAccounts() {
     if (acctLoaded) return;
     const API = window.OrderAPI, K = window.AdminKey;
@@ -153,6 +154,7 @@
       let added = 0;
       for (const a of accounts || []) {
         const n = String(a.company || "").trim();
+        if (n) acctMap[n] = { email: String(a.taxEmail || a.email || "").trim(), tel: telFmt(a.phone) };
         if (!n || SKIP.includes(n) || hide.includes(n) || b[n]) continue;
         b[n] = pickR({ biz: a.bizNo, name: n, ceo: a.ceo, addr: [a.addr, a.addr2].filter(Boolean).join("\n"), tel: telFmt(a.phone), person: a.person });
         added++;
@@ -458,6 +460,207 @@
     add(18);
     return { title: fileBase(), sheetName: "거래명세서", widths: [18, 80, 92, 96, 140, 60, 104, 112, 150, 18], startCol: 2, headerRow, rows, styles: ST };
   }
+
+  // ---- 거래명세서 발행: PDF를 만들어 메일로 보내요 (문자는 문자 업체를 연결하면 보내요) ----
+  const MAIL_BOOK = "samyo-stmt-mailbook"; // 상호 → { to, tel } 마지막으로 보낸 곳
+  const CC_KEY = "samyo-stmt-cc", DEFAULT_CC = "contact@sammyostore.com";
+  const H2C = "https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js";
+  const JSPDF = "https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js";
+  const DOW = ["일", "월", "화", "수", "목", "금", "토"];
+  const shipText = (v) => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v || ""); if (!m) return ""; const dt = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3])); return `${+m[2]}월 ${+m[3]}일 (${DOW[dt.getUTCDay()]})`; };
+  const $i = (id) => document.getElementById(id);
+  let iss = null; // 열려 있는 발행 창의 정보
+
+  function bankLine() {
+    const line = String(doc.note || "").split(/\r?\n/).map((x) => x.trim()).find((x) => /은행|계좌/.test(x));
+    return line ? line.replace(/\s*:\s*/, " ").replace(/^입금\s*계좌\s*/, "") : "";
+  }
+  function mailBody(v) {
+    const ship = shipText(v.ship) || "(예상 발송일)";
+    return [
+      `안녕하세요, ${v.company} 대표님.`,
+      `삼묘상점 ${v.person}입니다.`,
+      "",
+      "저희 삼묘상점의 제품을 주문해 주셔서 진심으로 감사드립니다.",
+      "",
+      "주문하신 내역의 거래명세서를 첨부해 보내드립니다.",
+      `${v.bank ? "아래 계좌로 " : ""}입금해 주시면 세금계산서를 발행하고 상품을 준비하겠습니다.`,
+      "",
+      `· 합계 금액: ${v.amount} (부가세 포함)`,
+      ...(v.bank ? [`· 입금 계좌: ${v.bank}`] : []),
+      `· 예상 발송일: ${ship}`,
+      "",
+      `현재 재고 상황으로는 ${ship}에 발송될 예정입니다.`,
+      "",
+      `${v.company}의 번창을 진심으로 응원합니다.`,
+      "궁금하신 점이 있으시다면 언제든 편하게 문의해 주세요.",
+      "",
+      "감사합니다.",
+      "",
+      "삼묘상점",
+      `${v.person} 드림`,
+    ].join("\n");
+  }
+  function smsBody(v) {
+    const ship = shipText(v.ship) || "(예상 발송일)";
+    return [
+      `[삼묘상점] ${v.company}님, 주문하신 내역의 거래명세서를 메일로 보내드렸습니다.`,
+      `합계 ${v.amount} (부가세 포함)`,
+      ...(v.bank ? [`입금 계좌: ${v.bank}`] : []),
+      `입금 확인 후 세금계산서 발행과 상품 준비를 진행하며, 현재 재고 상황으로 ${ship}에 발송될 예정입니다.`,
+      "감사합니다.",
+    ].join("\n");
+  }
+  // 문자 길이: 한글 2바이트 기준, 90바이트 넘으면 장문(LMS)
+  const smsBytes = (t) => [...String(t)].reduce((n, c) => n + (c.charCodeAt(0) > 127 ? 2 : 1), 0);
+  function issueRefresh(regen) {
+    if (!iss) return;
+    const ship = $i("issShip").value, txt = shipText(ship);
+    $i("issShipTxt").textContent = txt ? `메일과 문자에 "${txt}에 발송될 예정"으로 들어가요` : "날짜를 고르면 메일과 문자 내용에 들어가요";
+    const v = Object.assign({}, iss.v, { ship });
+    for (const [id, make] of [["issBody", mailBody], ["issSms", smsBody]]) {
+      const el = $i(id);
+      if (regen || !el.dataset.dirty) el.value = make(v);
+      else if (iss.lastShip !== ship) { // 직접 고친 내용은 날짜만 바꿔 넣어요
+        const from = shipText(iss.lastShip) || "(예상 발송일)";
+        el.value = el.value.split(from).join(txt || "(예상 발송일)");
+      }
+    }
+    iss.lastShip = ship;
+    const b = smsBytes($i("issSms").value);
+    $i("issSmsLen").textContent = `${b}바이트 · ${b > 90 ? "장문(LMS)" : "단문(SMS)"}`;
+  }
+  function openIssue() {
+    if (!model) return;
+    const { s, r } = info();
+    const company = String(r.name || recvKey || "").trim();
+    if (!company) { toast("공급받는자 상호를 먼저 넣어 주세요"); $("#stmtForm").open = true; return; }
+    const saved = load(MAIL_BOOK, {})[company] || {}, acc = acctMap[company] || {};
+    iss = { company, lastShip: "", v: { company, person: String(s.person || "박희준").trim(), amount: won(model.tot.amount), bank: bankLine() } };
+    $i("issSum").textContent = `${company} · 발주 ${model.orders.length}건 · ${won(model.tot.amount)}`;
+    $i("issTo").value = saved.to || acc.email || "";
+    $i("issCc").value = load(CC_KEY, DEFAULT_CC);
+    $i("issSubj").value = `[삼묘상점] ${company} 주문 건 거래명세서`;
+    $i("issTel").value = saved.tel || r.tel || acc.tel || "";
+    $i("issFile").textContent = `${fileBase()}.pdf`;
+    $i("issShip").value = "";
+    $i("issShip").min = todayKey();
+    $i("issBody").dataset.dirty = ""; $i("issSms").dataset.dirty = "";
+    $i("issErr").hidden = true;
+    $i("issSend").disabled = false; $i("issSend").textContent = "메일 보내기";
+    issueRefresh(true);
+    $i("issueDialog").showModal();
+    if (!acctLoaded) loadAccounts().then(() => { // 거래처 메일을 늦게 받아 왔으면 채워요
+      const a = acctMap[company] || {};
+      if (iss && iss.company === company && !$i("issTo").value && a.email) $i("issTo").value = a.email;
+      if (iss && iss.company === company && !$i("issTel").value && a.tel) $i("issTel").value = a.tel;
+    });
+    loadH2P().catch(() => {}); // PDF 도구를 미리 받아 둬요
+  }
+
+  const loaded = {};
+  function loadScript(src) {
+    return loaded[src] || (loaded[src] = new Promise((ok, no) => {
+      const el = document.createElement("script");
+      el.src = src; el.onload = ok;
+      el.onerror = () => { delete loaded[src]; el.remove(); no(new Error("PDF 도구를 불러오지 못했어요. 인터넷 연결을 확인해 주세요")); };
+      document.head.appendChild(el);
+    }));
+  }
+  const loadH2P = () => Promise.all([window.html2canvas ? 0 : loadScript(H2C), window.jspdf ? 0 : loadScript(JSPDF)]);
+
+  // 화면의 명세서를 A4 PDF로 (base64). 그림으로 찍은 뒤, 발주 묶음이 잘리지 않는 곳에서 쪽을 나눠요.
+  const PDF_W = 703, MARGIN = 12, INNER_W = 210 - MARGIN * 2, INNER_H = 297 - MARGIN * 2 - 6; // mm (아래 6mm는 쪽 번호)
+  async function makePdf() {
+    await loadH2P();
+    const box = document.createElement("div");
+    box.className = "pdf-stage";
+    box.innerHTML = html(model);
+    const el = box.firstElementChild;
+    el.classList.add("pdf");
+    document.body.appendChild(box);
+    try {
+      await Promise.all([...box.querySelectorAll("img")].map((i) => (i.complete ? 0 : new Promise((r) => { i.onload = i.onerror = r; }))));
+      // 나눌 수 있는 자리 (명세서 위에서부터 px): good = 발주 묶음 · 칸 끝, ok = 아무 줄 끝
+      const top = el.getBoundingClientRect().top, H = el.offsetHeight;
+      const bottom = (n) => Math.round(n.getBoundingClientRect().bottom - top);
+      const good = new Set([H]), ok = new Set();
+      el.querySelectorAll(".stmt-head, .stmt-parties, .stmt-total, .stmt-table thead, tr.ogap, tr.osub, .sum-body, .stmt-note").forEach((n) => good.add(bottom(n)));
+      el.querySelectorAll(".stmt-table tbody tr").forEach((n) => ok.add(bottom(n)));
+      const pageH = Math.floor(PDF_W * INNER_H / INNER_W);
+      const cuts = [0];
+      while (H - cuts[cuts.length - 1] > pageH) {
+        const y0 = cuts[cuts.length - 1], lim = y0 + pageH;
+        const pick = (set) => Math.max(-1, ...[...set].filter((y) => y > y0 + pageH * 0.4 && y <= lim));
+        let y = pick(good); if (y < 0) y = pick(ok); if (y < 0) y = lim;
+        cuts.push(y);
+      }
+      cuts.push(H);
+      const scale = 2;
+      const canvas = await window.html2canvas(el, { scale, backgroundColor: "#ffffff", logging: false, width: PDF_W, windowWidth: PDF_W });
+      const { jsPDF } = window.jspdf;
+      const pdf = new jsPDF({ unit: "mm", format: "a4", orientation: "portrait", compress: true });
+      const n = cuts.length - 1;
+      for (let i = 0; i < n; i++) {
+        const y0 = cuts[i], h = cuts[i + 1] - y0;
+        const part = document.createElement("canvas");
+        part.width = canvas.width; part.height = Math.max(1, Math.round(h * scale));
+        const g = part.getContext("2d");
+        g.fillStyle = "#fff"; g.fillRect(0, 0, part.width, part.height);
+        g.drawImage(canvas, 0, Math.round(y0 * scale), canvas.width, part.height, 0, 0, part.width, part.height);
+        if (i) pdf.addPage();
+        pdf.addImage(part.toDataURL("image/jpeg", 0.9), "JPEG", MARGIN, MARGIN, INNER_W, h * INNER_W / PDF_W);
+        if (n > 1) { pdf.setFontSize(8); pdf.setTextColor(150); pdf.text(`${i + 1} / ${n}`, 105, 297 - MARGIN + 4, { align: "center" }); }
+      }
+      return pdf.output("datauristring").split(",")[1] || "";
+    } finally { box.remove(); }
+  }
+
+  async function sendIssue() {
+    if (!iss || !model) return;
+    const err = (m) => { $i("issErr").textContent = m; $i("issErr").hidden = false; };
+    $i("issErr").hidden = true;
+    const to = $i("issTo").value.trim(), cc = $i("issCc").value.trim(), ship = $i("issShip").value;
+    if (!ship) { err("예상 발송일을 골라 주세요"); $i("issShip").focus(); return; }
+    if (!to) { err("받는 메일 주소를 넣어 주세요"); $i("issTo").focus(); return; }
+    const bad = to.split(/[,;\s]+/).concat(cc ? cc.split(/[,;\s]+/) : []).filter((x) => x && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(x));
+    if (bad.length) { err(`메일 주소를 확인해 주세요: ${bad[0]}`); return; }
+    if (!confirm(`${to} 로 거래명세서 메일을 보낼까요?${cc ? `\n(참조: ${cc})` : ""}`)) return;
+    const btn = $i("issSend");
+    btn.disabled = true;
+    try {
+      btn.textContent = "PDF 만드는 중…";
+      const pdf = await makePdf();
+      if (!pdf) throw new Error("거래명세서 PDF를 만들지 못했어요");
+      btn.textContent = "보내는 중…";
+      await window.OrderAPI.sendStatement({
+        to, cc, subject: $i("issSubj").value.trim(), body: $i("issBody").value, pdf, filename: fileBase(),
+        fromName: "삼묘상점", company: iss.company, shipDate: ship, amount: model.tot.amount, orders: model.orders.map((o) => o.id),
+      }, window.AdminKey.get());
+      const mb = load(MAIL_BOOK, {}); mb[iss.company] = { to, tel: $i("issTel").value.trim() }; save(MAIL_BOOK, mb);
+      save(CC_KEY, cc);
+      $i("issueDialog").close();
+      toast(`${iss.company}에 거래명세서 메일을 보냈어요`);
+    } catch (e) {
+      const msg = String((e && e.message) || e);
+      if (/관리자 키|다시 로그인/.test(msg) && window.AdminKey.expired) { $i("issueDialog").close(); window.AdminKey.expired(msg); return; }
+      err(msg);
+    } finally {
+      btn.disabled = false; btn.textContent = "메일 보내기";
+    }
+  }
+
+  on("#stmtIssue", "click", openIssue);
+  on("#issCancel", "click", () => $i("issueDialog").close());
+  on("#issSend", "click", sendIssue);
+  on("#issShip", "input", () => issueRefresh(false));
+  on("#issBody", "input", (e) => { e.target.dataset.dirty = "1"; });
+  on("#issSms", "input", (e) => { e.target.dataset.dirty = "1"; issueRefresh(false); });
+  on("#issReset", "click", () => { $i("issBody").dataset.dirty = ""; $i("issSms").dataset.dirty = ""; issueRefresh(true); });
+  on("#issSmsCopy", "click", async () => {
+    try { await navigator.clipboard.writeText($i("issSms").value); toast("문자 내용을 복사했어요"); }
+    catch { $i("issSms").select(); toast("Ctrl+C 로 복사해 주세요"); }
+  });
 
   window.Statement = { onRender };
 })();

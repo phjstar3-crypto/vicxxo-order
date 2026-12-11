@@ -6,8 +6,8 @@
   <meta name="robots" content="noindex" />
   <title>삼묘상점 관리자</title>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" />
-  <link rel="stylesheet" href="style.css?v=20261211j" />
-  <link rel="stylesheet" href="orders.css?v=20261211j" />
+  <link rel="stylesheet" href="style.css?v=20261211k" />
+  <link rel="stylesheet" href="orders.css?v=20261211k" />
 </head>
 <body class="admin-page" data-mode="admin">
   <header class="topbar no-print">
@@ -37,6 +37,36 @@
       <p id="gateError" class="warn" hidden></p>
       <div class="actions">
         <button id="gateOk" type="button" class="primary">로그인</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="issueDialog" class="gate-dialog issue-dialog">
+    <form class="gate-card" method="dialog" onsubmit="return false">
+      <h2>거래명세서 발행</h2>
+      <p class="muted" id="issSum"></p>
+      <div class="iss-sec">
+        <label class="iss-f">예상 발송일<input id="issShip" type="date" /></label>
+        <p class="iss-hint" id="issShipTxt"></p>
+      </div>
+      <div class="iss-sec">
+        <h3>메일 <small>거래명세서를 PDF로 첨부해요</small></h3>
+        <label class="iss-f">받는 메일<input id="issTo" type="text" inputmode="email" autocomplete="off" placeholder="메일 주소 (여러 곳은 쉼표로)" /></label>
+        <label class="iss-f">참조<input id="issCc" type="text" inputmode="email" autocomplete="off" /></label>
+        <label class="iss-f">제목<input id="issSubj" type="text" maxlength="200" /></label>
+        <label class="iss-f iss-top">내용<textarea id="issBody" rows="14"></textarea></label>
+        <div class="iss-row"><span class="iss-att">첨부 <b id="issFile"></b></span><button type="button" id="issReset" class="link">기본 문구로 되돌리기</button></div>
+      </div>
+      <div class="iss-sec">
+        <h3>문자 <small>문자 업체를 연결하면 여기서 바로 보낼 수 있어요. 지금은 복사해서 보내 주세요</small></h3>
+        <label class="iss-f">받는 번호<input id="issTel" type="tel" autocomplete="off" /></label>
+        <label class="iss-f iss-top">내용<textarea id="issSms" rows="6"></textarea></label>
+        <div class="iss-row"><span id="issSmsLen" class="iss-att"></span><button type="button" id="issSmsCopy" class="ghost">문자 내용 복사</button></div>
+      </div>
+      <p class="iss-err" id="issErr" role="alert" hidden></p>
+      <div class="actions">
+        <button id="issCancel" type="button">취소</button>
+        <button id="issSend" type="button" class="primary">메일 보내기</button>
       </div>
     </form>
   </dialog>
@@ -151,6 +181,7 @@
           <div class="tools">
             <button id="stmtXlsx" type="button">엑셀 저장</button>
             <button id="stmtPrint" type="button" class="primary">인쇄 · PDF</button>
+            <button id="stmtIssue" type="button" class="issue">거래명세서 발행</button>
           </div>
         </div>
         <details id="stmtForm" class="stmt-form no-print">
@@ -217,13 +248,13 @@
 
   <div id="toast" class="toast no-print" role="status" aria-live="polite"></div>
 
-  <script src="config.js?v=20261211j"></script>
-  <script src="order-doc.js?v=20261211j"></script>
-  <script src="excel.js?v=20261211j"></script>
-  <script src="api.js?v=20261211j"></script>
-  <script src="orders.js?v=20261211j"></script>
-  <script src="profile.js?v=20261211j"></script>
-  <script src="admin.js?v=20261211j"></script>
-  <script src="statement.js?v=20261211j"></script>
+  <script src="config.js?v=20261211k"></script>
+  <script src="order-doc.js?v=20261211k"></script>
+  <script src="excel.js?v=20261211k"></script>
+  <script src="api.js?v=20261211k"></script>
+  <script src="orders.js?v=20261211k"></script>
+  <script src="profile.js?v=20261211k"></script>
+  <script src="admin.js?v=20261211k"></script>
+  <script src="statement.js?v=20261211k"></script>
 </body>
 </html>

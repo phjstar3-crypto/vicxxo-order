@@ -67,6 +67,8 @@
     async setBest(sku, on, key) { return (await call("setBest", { sku, on: !!on, key })).best; },
     async setLink(sku, url, name, key) { return (await call("setLink", { sku, url: url || "", name: name || "", key })).links; },
     /** { accounts, grades } */
+    /** 거래명세서 메일 보내기 → { sentAt, to } */
+    async sendStatement(mail, key) { return call("sendStatement", { mail, key }); },
     async accounts(key) { const r = await call("accounts", { key }); return { accounts: r.accounts, grades: r.grades || [] }; },
     /** 거래처 등급 바꾸기 → 바뀐 거래처 */
     /** 거래처 미리 등록 → { account, password(임시) } */
