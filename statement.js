@@ -633,14 +633,14 @@
       const pdf = await makePdf();
       if (!pdf) throw new Error("거래명세서 PDF를 만들지 못했어요");
       btn.textContent = "보내는 중…";
-      await window.OrderAPI.sendStatement({
+      const res = await window.OrderAPI.sendStatement({
         to, cc, subject: $i("issSubj").value.trim(), body: $i("issBody").value, pdf, filename: fileBase(),
         fromName: "삼묘상점", company: iss.company, shipDate: ship, amount: model.tot.amount, orders: model.orders.map((o) => o.id),
       }, window.AdminKey.get());
       const mb = load(MAIL_BOOK, {}); mb[iss.company] = { to, tel: $i("issTel").value.trim() }; save(MAIL_BOOK, mb);
       save(CC_KEY, cc);
       $i("issueDialog").close();
-      toast(`${iss.company}에 거래명세서 메일을 보냈어요`);
+      toast(`${iss.company}에 거래명세서 메일을 보냈어요${res && res.from ? ` (보낸 주소 ${res.from})` : ""}`);
     } catch (e) {
       const msg = String((e && e.message) || e);
       if (/관리자 키|다시 로그인/.test(msg) && window.AdminKey.expired) { $i("issueDialog").close(); window.AdminKey.expired(msg); return; }
