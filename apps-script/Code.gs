@@ -299,9 +299,10 @@ function sendStatement_(m) {
   if (!b64 || b64.length > 14e6) throw new Error('거래명세서 PDF를 만들지 못했어요');
   const fname = (clean_(m.filename, 120).replace(/[\\/:*?"<>|]/g, '') || '거래명세서').replace(/\.pdf$/i, '') + '.pdf';
   const pdf = Utilities.newBlob(Utilities.base64Decode(b64), 'application/pdf', fname);
-  if (MailApp.getRemainingDailyQuota() < 1 + (cc ? cc.split(',').length : 0)) throw new Error('오늘 보낼 수 있는 메일 수를 다 썼어요. 내일 다시 보내 주세요');
+  if (MailApp.getRemainingDailyQuota() < 2 + (cc ? cc.split(',').length : 0)) throw new Error('오늘 보낼 수 있는 메일 수를 다 썼어요. 내일 다시 보내 주세요');
   // 보내는 주소: Gmail '다른 주소에서 메일 보내기'에 BRAND_FROM 이 등록돼 있으면 그 주소로, 아니면 이 계정으로 보내고 답장은 BRAND_FROM 으로 받아요
-  const opt = { name: clean_(m.fromName, 40) || '삼묘상점', attachments: [pdf], replyTo: BRAND_FROM };
+  // 사본: BRAND_FROM 메일함(다음)에도 남도록 숨은참조로 보내요
+  const opt = { name: clean_(m.fromName, 40) || '삼묘상점', attachments: [pdf], replyTo: BRAND_FROM, bcc: BRAND_FROM };
   if (cc) opt.cc = cc;
   let alias = false;
   try { alias = GmailApp.getAliases().indexOf(BRAND_FROM) >= 0; } catch (err) {}
